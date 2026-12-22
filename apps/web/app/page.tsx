@@ -1,5 +1,5 @@
-import { Chat } from "@/features/chat/chat";
+import { AuthGate } from "@/features/auth/auth-gate";
 
 export default function Home() {
-  return <Chat />;
+  return <AuthGate />;
 }

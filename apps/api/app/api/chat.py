@@ -1,5 +1,6 @@
 import json
 from collections.abc import AsyncIterator
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -8,7 +9,11 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.ai.gateway import ChatMessage, ModelError, ModelGateway, ModelReply, TextDelta
 from app.ai.gemini import GeminiGateway
+from app.auth.dependencies import CurrentUser
+from app.auth.tokens import User
 from app.core.config import Settings, get_settings
+from app.usage.dependencies import Limiter
+from app.usage.limiter import UsageLimiter
 
 router = APIRouter(tags=["chat"])
 
@@ -43,38 +48,58 @@ def get_gateway(
     )
 
 
+async def use_message(user: User, limiter: UsageLimiter) -> date:
+    day = await limiter.take(user.email)
+    if day is None:
+        raise HTTPException(
+            429, f"You've used all {limiter.limit} messages for today. Come back tomorrow."
+        )
+    return day
+
+
 @router.post("/chat")
 async def chat(
-    body: ChatRequest, gateway: Annotated[ModelGateway, Depends(get_gateway)]
+    body: ChatRequest,
+    user: CurrentUser,
+    limiter: Limiter,
+    gateway: Annotated[ModelGateway, Depends(get_gateway)],
 ) -> ModelReply:
+    day = await use_message(user, limiter)
     try:
         return await gateway.generate(body.prompt)
     except ModelError as error:
+        await limiter.give_back(user.email, day)
         raise HTTPException(error.status_code, error.message) from error
 
 
 @router.post("/chat/stream")
 async def chat_stream(
-    body: ChatStreamRequest, gateway: Annotated[ModelGateway, Depends(get_gateway)]
+    body: ChatStreamRequest,
+    user: CurrentUser,
+    limiter: Limiter,
+    gateway: Annotated[ModelGateway, Depends(get_gateway)],
 ) -> StreamingResponse:
+    day = await use_message(user, limiter)
+
+    async def events() -> AsyncIterator[str]:
+        """Turn the reply into server-sent events: many "delta", then one "done" or "error"."""
+        try:
+            async for part in gateway.stream(body.messages):
+                if isinstance(part, TextDelta):
+                    yield _sse("delta", {"text": part.text})
+                else:
+                    yield _sse("done", {"truncated": part.truncated})
+        except ModelError as error:
+            # The 200 status has already been sent, so errors travel inside the stream.
+            await limiter.give_back(user.email, day)
+            yield _sse("error", {"message": error.message})
+
     return StreamingResponse(
-        _events(gateway, body.messages),
+        events(),
         media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        # "no-transform" stops servers in between from compressing, which would hold text back.
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
     )
-
-
-async def _events(gateway: ModelGateway, messages: list[ChatMessage]) -> AsyncIterator[str]:
-    """Turn the reply into server-sent events: many "delta", then one "done" or "error"."""
-    try:
-        async for part in gateway.stream(messages):
-            if isinstance(part, TextDelta):
-                yield _sse("delta", {"text": part.text})
-            else:
-                yield _sse("done", {"truncated": part.truncated})
-    except ModelError as error:
-        # The 200 status has already been sent, so errors travel inside the stream.
-        yield _sse("error", {"message": error.message})
 
 
 def _sse(event: str, data: dict) -> str:

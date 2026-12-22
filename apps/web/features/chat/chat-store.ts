@@ -3,15 +3,17 @@ import type { Chat, Exchange } from "./types";
 
 /**
  * Holds every chat outside React, so a reply keeps arriving while the reader opens another chat.
- * Chats are saved in this browser only.
+ * Chats are saved in this browser only, separately for each person who signs in.
  */
-const STORAGE_KEY = "cognio.chats";
+const SHARED_KEY = "cognio.chats"; // Used before sign-in existed.
 const MAX_CHATS = 50;
 // Older messages are left out, which keeps each call small.
 const EXCHANGES_TO_SEND = 10;
 
 const NO_CHATS: Chat[] = [];
-let chats: Chat[] | null = null; // Newest first. Null until first read in the browser.
+let chats: Chat[] = NO_CHATS; // Newest first.
+let storageKey: string | null = null;
+let onReplyEnd: () => void = () => {};
 const listeners = new Set<() => void>();
 const requests = new Map<string, AbortController>();
 
@@ -20,16 +22,33 @@ export function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function getChats(): Chat[] {
-  chats ??= load();
-  return chats;
-}
+export const getChats = () => chats;
 
 export const getServerChats = () => NO_CHATS;
 
-function load(): Chat[] {
+/** Loads one person's chats. Returns a function that stops replies and closes them again. */
+export function openChatsFor(email: string, whenReplyEnds: () => void): () => void {
+  storageKey = `${SHARED_KEY}.${email}`;
+  onReplyEnd = whenReplyEnds;
+  set(load(storageKey));
+
+  return () => {
+    requests.forEach((request) => request.abort());
+    requests.clear();
+    storageKey = null;
+    onReplyEnd = () => {};
+    set(NO_CHATS);
+  };
+}
+
+function load(key: string): Chat[] {
   try {
-    const saved: Chat[] = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    // The first person to sign in keeps the chats made before sign-in existed.
+    const old = localStorage.getItem(SHARED_KEY);
+    if (old && !localStorage.getItem(key)) localStorage.setItem(key, old);
+    localStorage.removeItem(SHARED_KEY);
+
+    const saved: Chat[] = JSON.parse(localStorage.getItem(key) ?? "[]");
     // A reply that was still arriving when the page closed cannot continue.
     return saved.map((chat) => ({
       ...chat,
@@ -43,8 +62,9 @@ function load(): Chat[] {
 }
 
 function save() {
+  if (!storageKey) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(getChats()));
+    localStorage.setItem(storageKey, JSON.stringify(chats));
   } catch {
     // Storage can be full or blocked. The chat still works, but it won't be there after a refresh.
   }
@@ -133,6 +153,7 @@ async function receive(chatId: string, exchangeId: string, messages: ChatMessage
   } finally {
     if (requests.get(chatId) === controller) requests.delete(chatId);
     save();
+    onReplyEnd();
   }
 }
 

@@ -4,9 +4,12 @@ version = "0.1.0"
 description = "Cognio AI backend"
 requires-python = ">=3.12"
 dependencies = [
+    "aiosqlite",
     "fastapi",
     "httpx2",
     "pydantic-settings",
+    "pyjwt[crypto]",
+    "sqlalchemy[asyncio]",
     "uvicorn[standard]",
 ]
 

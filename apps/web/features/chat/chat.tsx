@@ -3,6 +3,7 @@
 import { ArrowDown, Menu, SquarePen, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import type { User } from "@/features/auth/auth-api";
 import * as store from "./chat-store";
 import { Composer } from "./composer";
 import { ExchangeView } from "./exchange-view";
@@ -13,13 +14,17 @@ import { isWriting } from "./types";
 const COLUMN = "mx-auto w-full max-w-3xl px-5 sm:px-8";
 const ICON_BUTTON = "rounded-lg p-2.5 hover:bg-tint";
 
-export function Chat() {
+type Props = { user: User; onRefreshUser: () => void; onSignOut: () => void };
+
+export function Chat({ user, onRefreshUser, onSignOut }: Props) {
   const chats = useSyncExternalStore(store.subscribe, store.getChats, store.getServerChats);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [undoDelete, setUndoDelete] = useState<(() => void) | null>(null);
   const [isAtEnd, setIsAtEnd] = useState(true);
   const scroller = useRef<HTMLDivElement>(null);
   const drawer = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => store.openChatsFor(user.email, onRefreshUser), [user.email, onRefreshUser]);
 
   const chat = chats.find((one) => one.id === activeId);
   const writing = isWriting(chat);
@@ -60,7 +65,14 @@ export function Chat() {
   }
 
   const sidebar = (
-    <Sidebar chats={chats} activeId={chat?.id ?? null} onOpen={open} onDelete={deleteChat} />
+    <Sidebar
+      chats={chats}
+      activeId={chat?.id ?? null}
+      user={user}
+      onOpen={open}
+      onDelete={deleteChat}
+      onSignOut={onSignOut}
+    />
   );
   const composer = (
     <>

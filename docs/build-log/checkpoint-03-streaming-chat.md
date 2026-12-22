@@ -1,7 +1,7 @@
 # Checkpoint 03: Streaming Chat Screen
 
 **Goal:** a chat screen where replies appear as they are written and the AI can follow the conversation.
-**Status:** in progress (Ismail still needs to run it on Windows)
+**Status:** done
 **Built by:** Claude
 
 ## Step 1: Test how Gemini streams
@@ -23,6 +23,7 @@
 
 - **What:** Added CORS for `http://localhost:3000`, set by `COGNIO_WEB_ORIGIN`.
 - **Why:** Browsers stop a page from reading replies from another origin unless that server allows it.
+- **Changed later:** Checkpoint 04 removed CORS, because the website now passes calls to the backend.
 - **Limit:** CORS is a browser rule, not a login. Other programs can still call the API.
 
 ## Step 4: Build the chat screen

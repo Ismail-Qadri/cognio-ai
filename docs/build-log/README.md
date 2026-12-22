@@ -9,7 +9,8 @@ This folder records how Cognio AI is built: what was done at each step, why, who
 |---|---|---|
 | [01](checkpoint-01-fastapi-foundation.md) | FastAPI foundation | Done |
 | [02](checkpoint-02-first-llm-call.md) | First AI call | Done |
-| [03](checkpoint-03-streaming-chat.md) | Streaming chat screen | In progress |
+| [03](checkpoint-03-streaming-chat.md) | Streaming chat screen | Done |
+| [04](checkpoint-04-sign-in-and-limits.md) | Google sign-in and daily limits | In progress |
 
 ## Template for each step
 - **What:** the change that was made

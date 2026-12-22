@@ -1,18 +1,21 @@
-import { SquarePen, Trash2 } from "lucide-react";
+import { LogOut, SquarePen, Trash2 } from "lucide-react";
 
+import type { User } from "@/features/auth/auth-api";
 import { ThemeToggle } from "./theme-toggle";
 import { chatTitle, isWriting, type Chat } from "./types";
 
 type Props = {
   chats: Chat[];
   activeId: string | null;
+  user: User;
   onOpen: (id: string | null) => void;
   onDelete: (id: string) => void;
+  onSignOut: () => void;
 };
 
 const ROW = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-tint";
 
-export function Sidebar({ chats, activeId, onOpen, onDelete }: Props) {
+export function Sidebar({ chats, activeId, user, onOpen, onDelete, onSignOut }: Props) {
   return (
     <div className="flex h-full flex-col bg-rail p-3 text-base text-ink">
       <p className="flex items-center gap-2 px-3 pt-2 pb-5 font-display text-xl font-extrabold">
@@ -73,6 +76,18 @@ export function Sidebar({ chats, activeId, onOpen, onDelete }: Props) {
 
       <div className="border-t border-line pt-3">
         <ThemeToggle className={ROW} />
+        <button type="button" onClick={onSignOut} className={ROW}>
+          <LogOut size={18} aria-hidden />
+          Sign out
+        </button>
+        <div className="px-3 pt-3 pb-1 text-sm text-soft">
+          <p className="truncate" title={user.email}>
+            {user.email}
+          </p>
+          <p>
+            {user.messages_left} of {user.daily_messages} messages left today
+          </p>
+        </div>
       </div>
     </div>
   );

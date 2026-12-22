@@ -1,10 +1,7 @@
 import pytest
-from fastapi.testclient import TestClient
 
 from app.ai.gateway import ModelError, ModelReply, StreamEnd, TextDelta
 from app.api.chat import get_gateway
-from app.core.config import Settings, get_settings
-from app.main import create_app
 
 
 class FakeGateway:
@@ -32,26 +29,27 @@ class FakeGateway:
         yield StreamEnd(truncated=False)
 
 
-def client_with(gateway: FakeGateway) -> TestClient:
-    app = create_app()
-    app.dependency_overrides[get_gateway] = lambda: gateway
-    return TestClient(app)
+@pytest.fixture
+def client_with(make_client):
+    return lambda gateway, **options: make_client(
+        overrides={get_gateway: lambda: gateway}, **options
+    )
 
 
-def test_chat_returns_model_reply():
+def test_chat_returns_model_reply(client_with):
     response = client_with(FakeGateway()).post("/api/v1/chat", json={"prompt": "hi"})
 
     assert response.status_code == 200
     assert response.json()["text"] == "Reply to hi"
 
 
-def test_chat_rejects_empty_prompt():
+def test_chat_rejects_empty_prompt(client_with):
     response = client_with(FakeGateway()).post("/api/v1/chat", json={"prompt": ""})
 
     assert response.status_code == 422
 
 
-def test_chat_passes_on_model_errors():
+def test_chat_passes_on_model_errors(client_with):
     gateway = FakeGateway(ModelError("Limit reached.", 429))
     response = client_with(gateway).post("/api/v1/chat", json={"prompt": "hi"})
 
@@ -59,10 +57,8 @@ def test_chat_passes_on_model_errors():
     assert response.json() == {"detail": "Limit reached."}
 
 
-def test_chat_without_key_returns_503():
-    app = create_app()
-    app.dependency_overrides[get_settings] = lambda: Settings(gemini_api_key=None)
-    response = TestClient(app).post("/api/v1/chat", json={"prompt": "hi"})
+def test_chat_without_key_returns_503(make_client):
+    response = make_client().post("/api/v1/chat", json={"prompt": "hi"})
 
     assert response.status_code == 503
 
@@ -71,7 +67,7 @@ USER = {"role": "user", "content": "hi"}
 ASSISTANT = {"role": "assistant", "content": "hello"}
 
 
-def test_stream_sends_pieces_then_done():
+def test_stream_sends_pieces_then_done(client_with):
     response = client_with(FakeGateway()).post("/api/v1/chat/stream", json={"messages": [USER]})
 
     assert response.headers["content-type"].startswith("text/event-stream")
@@ -82,7 +78,7 @@ def test_stream_sends_pieces_then_done():
     )
 
 
-def test_stream_reports_errors_inside_the_stream():
+def test_stream_reports_errors_inside_the_stream(client_with):
     gateway = FakeGateway(ModelError("Model is busy.", 503))
     response = client_with(gateway).post("/api/v1/chat/stream", json={"messages": [USER]})
 
@@ -98,16 +94,39 @@ def test_stream_reports_errors_inside_the_stream():
         [{"role": "system", "content": "x"}],
     ],
 )
-def test_stream_rejects_bad_conversations(messages):
+def test_stream_rejects_bad_conversations(client_with, messages):
     response = client_with(FakeGateway()).post("/api/v1/chat/stream", json={"messages": messages})
 
     assert response.status_code == 422
 
 
-def test_browsers_accept_only_the_web_app_origin():
-    client = client_with(FakeGateway())
-    allowed = client.get("/api/v1/health", headers={"Origin": "http://localhost:3000"})
-    blocked = client.get("/api/v1/health", headers={"Origin": "https://evil.example"})
+def left(client) -> int:
+    return client.get("/api/v1/auth/me").json()["messages_left"]
 
-    assert allowed.headers["access-control-allow-origin"] == "http://localhost:3000"
-    assert "access-control-allow-origin" not in blocked.headers
+
+@pytest.mark.parametrize("email", [None, "stranger@example.com"])
+def test_only_invited_people_can_chat(client_with, email):
+    client = client_with(FakeGateway(), signed_in_as=email)
+
+    assert client.post("/api/v1/chat", json={"prompt": "hi"}).status_code == 401
+    assert client.post("/api/v1/chat/stream", json={"messages": [USER]}).status_code == 401
+
+
+def test_daily_limit_is_shared_by_both_chat_endpoints(client_with):
+    client = client_with(FakeGateway())
+    client.post("/api/v1/chat", json={"prompt": "hi"})
+    client.post("/api/v1/chat/stream", json={"messages": [USER]})
+    response = client.post("/api/v1/chat/stream", json={"messages": [USER]})
+
+    assert left(client) == 0
+    assert response.status_code == 429
+    assert "all 2 messages" in response.json()["detail"]
+
+
+def test_failed_replies_and_bad_requests_are_not_counted(client_with):
+    client = client_with(FakeGateway(ModelError("Busy.", 503)))
+    client.post("/api/v1/chat", json={"prompt": "hi"})
+    client.post("/api/v1/chat/stream", json={"messages": [USER]})
+    client.post("/api/v1/chat", json={"prompt": ""})
+
+    assert left(client) == 2
