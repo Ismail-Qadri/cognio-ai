@@ -1,0 +1,27 @@
+[project]
+name = "cognio-api"
+version = "0.1.0"
+description = "Cognio AI backend"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "pydantic-settings",
+    "uvicorn[standard]",
+]
+
+[dependency-groups]
+dev = ["httpx2", "pytest", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# Windows drives do not carry Unix executable bits, so this rule gives false alarms.
+extend-ignore = ["EXE002"]
