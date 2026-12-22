@@ -1,7 +1,7 @@
 # Checkpoint 04: Google Sign-in and Daily Limits
 
 **Goal:** only invited people can use Cognio AI, and nobody can use up the free AI quota alone.
-**Status:** in progress (Ismail still needs to try a real Google sign-in)
+**Status:** done
 
 ## Step 1: Choose the sign-in method
 - **What:** Ismail chose Google sign-in over invite codes and email with passwords, then created a Google client ID.
@@ -51,11 +51,11 @@
 | Frontend lint and production build | Passed |
 | Browser test with a stand-in Google button | Sign-in, uninvited account, sign-out, expired session and phone width worked |
 | Real backend and Gemini through the website | Streaming worked, and the message count went from 30 to 29 |
-| Real Google sign-in | Not tested yet. Only Ismail can do this |
+| Real Google sign-in | Worked for Ismail on Windows |
 
 ## Known limits
 - Signing out clears the cookie in that browser, but a stolen copy would work until it expires or the person is removed.
-- Most free hosts delete local files, so SQLite must be replaced before deployment.
+- SQLite is only for the laptop. Checkpoint 05 adds PostgreSQL for the online version.
 
 ## What I did and learned (Ismail)
 

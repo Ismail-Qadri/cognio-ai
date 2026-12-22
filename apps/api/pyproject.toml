@@ -7,6 +7,7 @@ dependencies = [
     "aiosqlite",
     "fastapi",
     "httpx2",
+    "psycopg[binary]",
     "pydantic-settings",
     "pyjwt[crypto]",
     "sqlalchemy[asyncio]",

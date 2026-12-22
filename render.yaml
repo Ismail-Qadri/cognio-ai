@@ -1,0 +1,24 @@
+# Tells Render how to run the backend. Secrets are typed into Render, never stored here.
+services:
+  - type: web
+    name: cognio-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: apps/api
+    buildCommand: uv sync --frozen --no-dev
+    startCommand: uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: COGNIO_ENVIRONMENT
+        value: production
+      - key: COGNIO_SESSION_SECRET
+        generateValue: true
+      - key: COGNIO_DATABASE_URL
+        sync: false
+      - key: COGNIO_GEMINI_API_KEY
+        sync: false
+      - key: COGNIO_GOOGLE_CLIENT_ID
+        sync: false
+      - key: COGNIO_ALLOWED_EMAILS
+        sync: false

@@ -38,7 +38,11 @@ class UsageLimiter:
 
     def __init__(self, database_url: str, limit: int) -> None:
         self.limit = limit
-        self._engine = create_async_engine(database_url)
+        self._engine = create_async_engine(
+            database_url,
+            # A free database sleeps when idle, which closes old connections. Test before using one.
+            pool_pre_ping=True,
+        )
 
     async def create_table(self) -> None:
         async with self._engine.begin() as connection:

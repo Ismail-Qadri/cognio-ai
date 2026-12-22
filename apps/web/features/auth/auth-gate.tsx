@@ -11,6 +11,14 @@ export function AuthGate() {
   // undefined means we don't know yet, and null means nobody is signed in.
   const [user, setUser] = useState<User | null | undefined>(undefined);
 
+  const [isSlow, setIsSlow] = useState(false);
+
+  // The free server sleeps when nobody uses it, so the first visit can take a while.
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+
   const refreshUser = useCallback(async () => {
     try {
       setUser(await fetchUser());
@@ -35,7 +43,13 @@ export function AuthGate() {
     }
   }
 
-  if (user === undefined) return <p className="waiting p-6 text-soft">Loading Cognio AI</p>;
+  if (user === undefined) {
+    return (
+      <p role="status" className="waiting p-6 text-soft">
+        {isSlow ? "Waking up the server, which can take a minute" : "Loading Cognio AI"}
+      </p>
+    );
+  }
   if (user === null) return <SignIn onSignedIn={refreshUser} />;
   return <Chat user={user} onRefreshUser={refreshUser} onSignOut={handleSignOut} />;
 }

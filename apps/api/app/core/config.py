@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +21,15 @@ class Settings(BaseSettings):
 
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
+
+    @field_validator("database_url")
+    @classmethod
+    def choose_postgres_driver(cls, url: str) -> str:
+        """Hosts give out "postgresql://" addresses, but SQLAlchemy also needs the driver's name."""
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                return "postgresql+psycopg://" + url.removeprefix(prefix)
+        return url
 
     def is_allowed(self, email: str) -> bool:
         allowed = {one.strip().casefold() for one in self.allowed_emails.split(",")}

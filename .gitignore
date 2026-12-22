@@ -1,0 +1,8 @@
+# Secrets. Example files are safe to share.
+.env
+.env.*
+!.env.example
+
+# Local tool files
+.neon/
+Claude outputs/
