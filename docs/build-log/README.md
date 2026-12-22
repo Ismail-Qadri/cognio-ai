@@ -1,0 +1,16 @@
+# Cognio AI Build Log
+
+This folder records how Cognio AI is built: what was done at each step, why, who did it and how it was checked.
+
+- **Build log** (this folder): what we did and why.
+- **Theory notes** (`docs/learning-notes/`): the concepts, for revision and interviews.
+
+| Checkpoint | Topic | Status |
+|---|---|---|
+| [01](checkpoint-01-fastapi-foundation.md) | FastAPI foundation | In progress |
+
+## Template for each step
+- **What:** the change that was made
+- **Why:** the reason, and what we chose not to do
+- **Done by:** Claude or Ismail
+- **Check:** how we know it works
