@@ -8,6 +8,7 @@ This folder records how Cognio AI is built: what was done at each step, why, who
 | Checkpoint | Topic | Status |
 |---|---|---|
 | [01](checkpoint-01-fastapi-foundation.md) | FastAPI foundation | In progress |
+| [02](checkpoint-02-first-llm-call.md) | First AI call | In progress |
 
 ## Template for each step
 - **What:** the change that was made

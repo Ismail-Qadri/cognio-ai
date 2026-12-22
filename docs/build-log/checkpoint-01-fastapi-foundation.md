@@ -24,7 +24,7 @@
 ## Step 1: Review the specification and the starting point
 - **What:** Read the master specification and learning goals, then checked the project folder, which was empty.
 - **Why:** The build should follow the spec and must not overwrite existing work.
-- **Still open:** The spec asks for a hardware check before choosing models. Claude's check was blocked by a permission rule, so Ismail will run a command and share the result before Checkpoint 02.
+- **Hardware check:** Claude's own check was blocked by a permission rule, so Ismail ran a command and shared the result. It is recorded in Checkpoint 02, Step 1.
 
 ## Step 2: Choose the build order
 - **What:** Proposed starting with a small backend, then the first LLM call. Login, PostGIS, Docker and CI are added when a feature needs them.
@@ -54,7 +54,7 @@
 - **What:** Added a `Settings` class that reads environment variables starting with `COGNIO_`.
 - **Why:** Settings change between computers, but code should not. Typed settings fail early if a value has the wrong type.
 - **Why `@lru_cache`:** Settings are built once and reused, not rebuilt on every request.
-- **Note:** `ollama_base_url` is not used yet. It is there for Checkpoint 02.
+- **Changed later:** `ollama_base_url` was removed in Checkpoint 02, when the project moved to an online model.
 
 ## Step 5: Add the health endpoint
 **File:** `apps/api/app/api/health.py`

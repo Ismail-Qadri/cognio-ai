@@ -5,12 +5,13 @@ description = "Cognio AI backend"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi",
+    "httpx2",
     "pydantic-settings",
     "uvicorn[standard]",
 ]
 
 [dependency-groups]
-dev = ["httpx2", "pytest", "ruff"]
+dev = ["pytest", "ruff"]
 
 [tool.uv]
 package = false

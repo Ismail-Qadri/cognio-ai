@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,7 +11,9 @@ class Settings(BaseSettings):
 
     app_name: str = "Cognio AI"
     environment: str = "development"
-    ollama_base_url: str = "http://localhost:11434"
+    web_origin: str = "http://localhost:3000"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-3.5-flash-lite"
 
 
 @lru_cache
