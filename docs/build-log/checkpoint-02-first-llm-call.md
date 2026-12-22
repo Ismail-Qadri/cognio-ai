@@ -1,7 +1,7 @@
 # Checkpoint 02: First AI Call
 
 **Goal:** send a prompt through the Cognio AI API and get a real AI reply.
-**Status:** in progress (Ismail still needs to try it on Windows)
+**Status:** done
 
 ## Step 1: Choose where the model runs
 - **First idea:** A small local model through Ollama, because the spec says "local first". The laptop has 15 GB of usable memory, a Ryzen 5 5625U and integrated graphics.
@@ -51,6 +51,10 @@
 
 - **Decision:** Use `gemini-3.5-flash-lite` by default. `COGNIO_GEMINI_MODEL` in `.env` can change it.
 - **Limit of this test:** It was only a few calls, so it shows speed and availability at one moment, not answer quality.
+
+## Step 8: Try it on Windows
+- **What:** Ismail called `/api/v1/chat` from `/docs` and got a 200 reply from `gemini-3.5-flash-lite`.
+- **Why:** Claude had only tested in a Linux workspace, so this confirms it works in Windows too.
 
 ## Before sharing with friends
 - Add login and a daily limit per person, because everyone will share one free quota.

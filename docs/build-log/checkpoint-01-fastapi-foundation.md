@@ -2,7 +2,7 @@
 
 **Goal:** a small, tested backend that every later AI feature can live in.
 **Started:** 23 December 2026
-**Status:** in progress (the Windows server check and concept review remain)
+**Status:** done
 
 ## Summary
 | Step | What | Done by | Status |
@@ -18,7 +18,7 @@
 | 9 | Write the theory notes | Claude | Done |
 | 10 | Check everything and fix problems | Claude | Done |
 | 11 | Push to GitHub | Ismail | Done |
-| 12 | Run the app on Windows | Ismail | To do |
+| 12 | Run the app on Windows | Ismail | Done |
 | 13 | Build the `echo` endpoint | Ismail, with fixes by Claude | Done |
 
 ## Step 1: Review the specification and the starting point
@@ -127,7 +127,7 @@ Claude ran these checks in a Linux workspace on Ismail's computer, not directly 
 
 - **Check:** Claude cloned the repo fresh. All 14 new files were there, there was no `.env` file, and the test passed.
 
-## Step 12: Run the app on Windows (to do)
+## Step 12: Run the app on Windows
 Commands to run in PowerShell, from `apps\api`:
 
     uv sync
@@ -135,7 +135,7 @@ Commands to run in PowerShell, from `apps\api`:
     uv run uvicorn app.main:app --reload
 
 - **Why:** Passing in Linux does not prove that it works in Windows.
-- **Result:**
+- **Result:** The server ran, and `/docs` worked. Confirmed while testing Checkpoint 02.
 
 ## Step 13: Build the `echo` endpoint
 **Files:** `apps/api/app/api/echo.py`, `apps/api/app/main.py`, `apps/api/tests/test_echo.py`
