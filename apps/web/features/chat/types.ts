@@ -1,4 +1,4 @@
-import type { Approval, Mode, Source, Step } from "@/lib/chat-api";
+import type { Approval, MapView, Mode, Source, Step } from "@/lib/chat-api";
 
 export type Exchange = {
   id: string;
@@ -9,6 +9,7 @@ export type Exchange = {
   mode?: Mode;
   steps?: Step[];
   sources?: Source[];
+  maps?: MapView[];
   approval?: Approval; // Set while the status is "waiting".
 };
 

@@ -18,6 +18,7 @@ from app.core.config import get_settings
 from app.core.database import create_tables, open_database
 from app.documents.store import DocumentStore
 from app.notes.store import NoteStore
+from app.places.store import PlaceStore
 from app.usage.limiter import UsageLimiter
 
 
@@ -30,6 +31,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.usage_limiter = UsageLimiter(engine, settings.daily_messages)
     app.state.document_store = DocumentStore(engine)
     app.state.note_store = NoteStore(engine)
+    app.state.place_store = PlaceStore(engine)
+    await app.state.place_store.load_files()
     app.state.run_store = RunStore(engine)
     try:
         async with (

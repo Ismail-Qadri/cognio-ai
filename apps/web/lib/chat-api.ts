@@ -13,6 +13,24 @@ export type Step = {
   detail: string;
 };
 
+export type Place = {
+  id: string;
+  name: string;
+  category: string;
+  address: string;
+  lat: number;
+  lon: number;
+};
+
+/** A map from the agent. Without a radius, it shows the distance from the origin to one place. */
+export type MapView = {
+  title: string;
+  origin: Place;
+  radius_m: number | null;
+  places: (Place & { distance_m: number })[]; // Closest first.
+  total: number;
+};
+
 /** "chat" answers directly, "documents" searches them first, and "agent" chooses its own tools. */
 export type Mode = "chat" | "documents" | "agent";
 
@@ -24,13 +42,14 @@ type Listeners = {
   onText: (text: string) => void;
   onSources: (sources: Source[]) => void;
   onStep: (step: Step) => void;
+  onMap: (map: MapView) => void;
 };
 
 /** How a reply ended. An agent that needs approval ends with "waiting". */
 export type Outcome = { status: "done" | "cut-off" } | { status: "waiting"; approval: Approval };
 
 /**
- * Sends the conversation, then reports sources, steps and each piece of the reply as they arrive.
+ * Sends the conversation, then reports sources, steps, maps and each piece of the reply as they arrive.
  * Throws an ApiError with a readable message if it fails.
  */
 export async function streamChat(
@@ -55,7 +74,7 @@ export async function streamDecision(
 
 async function readReply(
   response: Response,
-  { onText, onSources, onStep }: Listeners,
+  { onText, onSources, onStep, onMap }: Listeners,
 ): Promise<Outcome> {
   if (!response.body) throw new ApiError("The reply was empty. Try again.");
 
@@ -78,6 +97,7 @@ async function readReply(
 
       if (name === "sources") onSources(data.sources);
       if (name === "step") onStep(data);
+      if (name === "map") onMap(data);
       if (name === "delta") onText(data.text);
       if (name === "error") throw new ApiError(data.message);
       if (name === "approval") {

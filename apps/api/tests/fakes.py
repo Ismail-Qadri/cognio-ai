@@ -74,3 +74,30 @@ def make_zip(name: str, size: int) -> bytes:
     with ZipFile(file, "w", ZIP_DEFLATED) as archive:
         archive.writestr(name, b"0" * size)
     return file.getvalue()
+
+
+def _place(number: int, name: str, category: str, lat: float, lon: float) -> dict:
+    return {
+        "id": f"node/{number}",
+        "name": name,
+        "other_names": "",
+        "category": category,
+        "address": "",
+        "lat": lat,
+        "lon": lon,
+    }
+
+
+# A tiny city. One hundredth of a degree north is about 1.1 km.
+TESTVILLE = {
+    "city": "Testville",
+    "downloaded": "2026-12-23",
+    "places": [
+        _place(1, "Old Town", "area", 26.85, 80.95),
+        _place(2, "Old Town", "metro_station", 26.851, 80.95),
+        _place(3, "Near Hospital", "hospital", 26.86, 80.95),
+        _place(4, "Far Hospital", "hospital", 26.88, 80.95),
+        _place(5, "Corner Hospital", "hospital", 26.876, 80.979),
+        _place(6, "Green Park", "park", 26.85, 80.951),
+    ],
+}

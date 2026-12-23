@@ -1,3 +1,4 @@
+import json
 from collections.abc import Callable, Iterator
 
 import pytest
@@ -8,6 +9,7 @@ from app.auth.dependencies import SESSION_COOKIE
 from app.auth.tokens import User, create_session
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from tests.fakes import TESTVILLE
 
 SECRET = "test-secret-that-is-long-enough-to-use"
 
@@ -27,8 +29,11 @@ def settings(tmp_path) -> Settings:
 
 
 @pytest.fixture
-def make_client(settings, monkeypatch) -> Iterator[Callable[..., TestClient]]:
+def make_client(settings, monkeypatch, tmp_path) -> Iterator[Callable[..., TestClient]]:
     monkeypatch.setattr("app.main.get_settings", lambda: settings)
+    (tmp_path / "places").mkdir()
+    (tmp_path / "places" / "testville.json").write_text(json.dumps(TESTVILLE))
+    monkeypatch.setattr("app.places.store.DATA", tmp_path / "places")
     clients = []
 
     def make(signed_in_as: str | None = "zed@example.com", overrides: dict | None = None):

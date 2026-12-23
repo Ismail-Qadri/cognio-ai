@@ -4,6 +4,7 @@ import Markdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 
+import { MapCard } from "@/features/maps/map-card";
 import { ApprovalCard } from "./approval-card";
 import { CodeBlock } from "./code-block";
 import { CopyButton } from "./copy-button";
@@ -67,6 +68,7 @@ export const ExchangeView = memo(function ExchangeView({
             </Markdown>
           </div>
         )}
+        {exchange.maps?.map((map, index) => <MapCard key={index} map={map} />)}
         {status === "waiting" && exchange.approval && (
           <ApprovalCard approval={exchange.approval} onDecide={onDecide} />
         )}

@@ -172,6 +172,45 @@
   width: 0.5em;
 }
 
+/* The map draws its own elements, so they are styled here. */
+.map-marker {
+  align-items: center;
+  background: var(--primary);
+  border: 2px solid var(--paper);
+  border-radius: 999px;
+  color: var(--on-primary);
+  cursor: pointer;
+  display: flex;
+  font-size: 0.8rem;
+  font-weight: 700;
+  height: 1.75rem;
+  justify-content: center;
+  width: 1.75rem;
+}
+.map-marker.start {
+  background: var(--link);
+}
+.map-marker[data-selected] {
+  outline: 3px solid var(--link);
+  z-index: 1;
+}
+.map .maplibregl-popup-content {
+  background: var(--sheet);
+  color: var(--ink);
+  font: 0.95rem var(--font-sans);
+  padding: 0.5rem 0.75rem;
+}
+.map .maplibregl-popup-tip {
+  display: none;
+}
+.map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: var(--paper);
+  color: var(--soft);
+}
+.map .maplibregl-ctrl.maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
 dialog.drawer::backdrop {
   background: rgb(0 0 0 / 0.6);
 }

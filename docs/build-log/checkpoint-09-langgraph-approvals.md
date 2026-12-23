@@ -1,7 +1,7 @@
 # Checkpoint 09: LangGraph and Human Approval
 
 **Goal:** an agent that can change things, but only after a person approves, and that can wait safely.
-**Status:** built and tested by Claude (needs pushing to go live)
+**Status:** done and live
 
 ## Step 1: Test the framework first
 - **What:** Paused a small LangGraph program, closed it, and continued it in a new session from the saved file.

@@ -18,6 +18,7 @@ from app.agents.graph import (
     first_state,
     run_agent,
 )
+from app.agents.map_tools import find_places, measure_distance
 from app.agents.note_tools import read_notes, save_note
 from app.agents.runs import RunStore
 from app.agents.weather import weather_tool
@@ -28,6 +29,8 @@ from app.api.notes import Notes
 from app.auth.dependencies import CurrentUser
 from app.documents.dependencies import CurrentEmbedder, Store
 from app.documents.store import Document, FoundChunk
+from app.places.models import MapView
+from app.places.store import PlaceStore
 from app.usage.dependencies import Limiter, use_message
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -71,13 +74,20 @@ class AgentServices:
         self._notes = notes
         self._embedder = embedder
         self._http_client = request.app.state.http_client
+        self.places: PlaceStore = request.app.state.place_store
 
     def context(
-        self, run_id: UUID, available: list[Document], sources: list[FoundChunk]
+        self,
+        run_id: UUID,
+        available: list[Document],
+        sources: list[FoundChunk],
+        maps: list[MapView],
     ) -> AgentContext:
         tools = [
             calculator,
             weather_tool(self._http_client),
+            find_places(self.places, maps),
+            measure_distance(self.places, maps),
             read_notes(self.email, self._notes),
             save_note(self.email, self._notes, run_id),
         ]
@@ -85,7 +95,7 @@ class AgentServices:
             search = (self.email, self.documents)
             tools.append(document_search(*search, self._embedder, sources))
             tools.append(document_reader(*search, available, sources))
-        return AgentContext(self.gateway, tools, sources)
+        return AgentContext(self.gateway, tools, sources, maps)
 
     async def forget(self, run_id: UUID) -> None:
         await self.agent.checkpointer.adelete_thread(str(run_id))
@@ -107,12 +117,15 @@ async def start_run(body: Conversation, services: Services) -> StreamingResponse
 
     available = await services.documents.all_for(services.email)
     instructions = f"{INSTRUCTIONS}\nToday is {datetime.now(UTC):%A, %d %B %Y} (UTC)."
+    cities = ", ".join(await services.places.cities())
+    instructions += f"\nThe map tools only cover: {cities}. A map is shown with your answer, so "
+    instructions += "summarise the results and don't list more than five places."
     if available:
         names = "\n".join(f"- {json.dumps(one.name, ensure_ascii=False)}" for one in available)
         instructions += f"\n{DOCUMENT_INSTRUCTIONS} Their names are:\n{names}"
 
     run_id = await services.runs.start(services.email)
-    context = services.context(run_id, available, [])
+    context = services.context(run_id, available, [], [])
     state = first_state(services.gateway, body.messages, instructions)
     return _stream(_events(services, run_id, context, start=state, day=day))
 
@@ -126,7 +139,8 @@ async def continue_run(run_id: UUID, body: Decision, services: Services) -> Stre
     saved = await services.agent.aget_state({"configurable": {"thread_id": str(run_id)}})
     sources = [FoundChunk.model_validate(one) for one in saved.values["sources"]]
     available = await services.documents.all_for(services.email)
-    context = services.context(run_id, available, sources)
+    maps = [MapView.model_validate(one) for one in saved.values["maps"]]
+    context = services.context(run_id, available, sources, maps)
     return _stream(_events(services, run_id, context, approved=body.approved))
 
 
@@ -142,7 +156,7 @@ async def _events(
     approved: bool = False,
     day: date | None = None,
 ) -> AsyncIterator[str]:
-    sent_sources = len(context.sources)
+    sent_sources, sent_maps = len(context.sources), len(context.maps)
     is_paused = False
     try:
         async for part in run_agent(services.agent, str(run_id), context, start, approved):
@@ -150,6 +164,9 @@ async def _events(
                 sent_sources = len(context.sources)
                 found = [source.model_dump() for source in context.sources]
                 yield sse("sources", {"sources": found})
+            for one in context.maps[sent_maps:]:
+                yield sse("map", one.model_dump())
+            sent_maps = len(context.maps)
             if isinstance(part, ApprovalNeeded):
                 # Save the pause before showing it, so an answer can never arrive too early.
                 await services.runs.pause(run_id)

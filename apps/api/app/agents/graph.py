@@ -24,6 +24,7 @@ from pydantic import BaseModel, ValidationError
 from app.agents.tools import Tool, ToolError
 from app.ai.gateway import AgentGateway, ChatMessage, StreamEnd, TextDelta, ToolCall, TurnEnd
 from app.documents.store import FoundChunk
+from app.places.models import MapView
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,7 @@ class AgentState(TypedDict):
     finished: dict[str, str]  # Results so far, to avoid repeating work.
     failures: dict[str, int]
     sources: list[dict]
+    maps: list[dict]
     has_text: bool
     truncated: bool
 
@@ -78,6 +80,7 @@ class AgentContext:
     gateway: AgentGateway
     tools: list[Tool]
     sources: list[FoundChunk] = field(default_factory=list)
+    maps: list[MapView] = field(default_factory=list)
     deadline: float = field(default_factory=lambda: time.monotonic() + MAX_SECONDS)
 
     def tool(self, name: str) -> Tool | None:
@@ -96,6 +99,7 @@ def first_state(
         finished={},
         failures={},
         sources=[],
+        maps=[],
         has_text=False,
         truncated=False,
     )
@@ -174,6 +178,7 @@ async def use_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
         "finished": finished,
         "failures": failures,
         "sources": [source.model_dump() for source in context.sources],
+        "maps": [one.model_dump() for one in context.maps],
     }
 
 
