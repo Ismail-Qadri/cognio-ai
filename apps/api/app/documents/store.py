@@ -22,7 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.ai.embeddings import EMBEDDING_DIMENSIONS
 from app.core.database import metadata
+from app.documents.ranking import rank_by_words, reserve_for_words
 from app.documents.reader import Chunk
+
+# Chosen by measuring: run "python -m evaluation.search_quality" before changing it.
+WORD_MATCHES = 2
 
 documents = Table(
     "documents",
@@ -114,28 +118,35 @@ class DocumentStore:
             )
         return result.rowcount > 0
 
-    async def search(self, email: str, vector: list[float], limit: int) -> list[FoundChunk]:
-        """Find the pieces of this person's documents that are closest in meaning."""
+    async def search(
+        self, email: str, vector: list[float], question: str, limit: int
+    ) -> list[FoundChunk]:
+        """Find the best pieces of this person's documents, by meaning and by exact words."""
+        on_postgres = self._engine.dialect.name == "postgresql"
+        chunk = document_chunks.c
         query = (
-            select(
-                documents.c.name.label("document"),
-                document_chunks.c.page,
-                document_chunks.c.text,
-                document_chunks.c.embedding,
-            )
-            .join(documents, documents.c.id == document_chunks.c.document_id)
+            select(documents.c.name.label("document"), chunk.page, chunk.text)
+            .join(documents, documents.c.id == chunk.document_id)
             .where(documents.c.email == email)
         )
-        if self._engine.dialect.name == "postgresql":
-            distance = document_chunks.c.embedding.cosine_distance(vector)
-            query = query.order_by(distance).limit(limit)
+        if on_postgres:
+            query = query.order_by(chunk.embedding.cosine_distance(vector))
+        else:
+            query = query.add_columns(chunk.embedding)
 
+        # Reading every piece is fine here: the upload limits allow at most 500 per person.
         async with self._engine.connect() as connection:
             rows = (await connection.execute(query)).all()
-
-        if self._engine.dialect.name != "postgresql":
+        if not on_postgres:
             rows = sorted(rows, key=lambda row: similarity(row.embedding, vector), reverse=True)
-        return [FoundChunk(document=r.document, page=r.page, text=r.text) for r in rows[:limit]]
+
+        by_meaning = list(range(len(rows)))  # The rows are already in this order.
+        by_words = rank_by_words(question, [row.text for row in rows])
+        best = reserve_for_words(by_meaning, by_words, limit, WORD_MATCHES)[:limit]
+        return [
+            FoundChunk(document=rows[i].document, page=rows[i].page, text=rows[i].text)
+            for i in best
+        ]
 
 
 def similarity(a: list[float], b: list[float]) -> float:

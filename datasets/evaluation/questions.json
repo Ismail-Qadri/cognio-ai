@@ -1,0 +1,205 @@
+[
+  {
+    "kind": "everyday",
+    "question": "My endpoint uses a slow library that has no await support. How should I declare it?",
+    "answer_contains": [
+      "external threadpool",
+      "doesn't have support for using `await`"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How can I email a customer without making them wait for the page?",
+    "answer_contains": [
+      "Email notifications sent after performing an action"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How do I let someone change just one field of a record?",
+    "answer_contains": [
+      "send only the data that you want to update"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How do I make sure a user's password is never sent back?",
+    "answer_contains": [
+      "password"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How can I accept big video uploads without running out of RAM?",
+    "answer_contains": [
+      "without consuming all the memory"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "Where should I keep API keys so they are not in the code?",
+    "answer_contains": [
+      "secret keys, database credentials"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How do I open one connection pool when the app boots and close it at the end?",
+    "answer_contains": [
+      "create a resource once at startup"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How can a server and a browser both send live messages over one connection?",
+    "answer_contains": [
+      "same WebSocket connection",
+      "In your WebSocket route you can `await` for messages"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How do I make image builds faster when only my code changed?",
+    "answer_contains": [
+      "save** you a lot of **time**",
+      "use the cache for the next step",
+      "use the cache** for that step"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How can my app use every processor core?",
+    "answer_contains": [
+      "multiple cores"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "Do site security certificates last forever?",
+    "answer_contains": [
+      "Certificates have a **lifetime**",
+      "three months"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How can I send a visitor to a different page?",
+    "answer_contains": [
+      "Returns an HTTP redirect"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "Why does the browser refuse calls from my frontend to my API?",
+    "answer_contains": [
+      "the backend is in a different \"origin\"",
+      "must have a list of \"allowed origins\""
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How do I check my endpoints automatically without starting a server?",
+    "answer_contains": [
+      "Create a `TestClient` by passing"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What does allow_origin_regex do?",
+    "answer_contains": [
+      "allow_origin_regex"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What is max_age in CORSMiddleware?",
+    "answer_contains": [
+      "max_age"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "How do I handle RequestValidationError?",
+    "answer_contains": [
+      "RequestValidationError"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "When should I use response_model_exclude_unset?",
+    "answer_contains": [
+      "response_model_exclude_unset"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What is SpooledTemporaryFile?",
+    "answer_contains": [
+      "SpooledTemporaryFile"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "Why set check_same_thread?",
+    "answer_contains": [
+      "check_same_thread"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "How is Last-Event-ID used?",
+    "answer_contains": [
+      "Last-Event-ID"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What is X-Accel-Buffering for?",
+    "answer_contains": [
+      "X-Accel-Buffering"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What does --forwarded-allow-ips do?",
+    "answer_contains": [
+      "--forwarded-allow-ips"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "When is WebSocketDisconnect raised?",
+    "answer_contains": [
+      "WebSocketDisconnect"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "Why use lru_cache?",
+    "answer_contains": [
+      "lru_cache"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What is SNI?",
+    "answer_contains": [
+      "SNI"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What uses port 9999?",
+    "answer_contains": [
+      "port `9999`",
+      "port 9999"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "Which response returns status code 307?",
+    "answer_contains": [
+      "307"
+    ]
+  }
+]

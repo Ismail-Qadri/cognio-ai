@@ -1,0 +1,173 @@
+[
+  {
+    "kind": "everyday",
+    "question": "Can I allow every website and still use login cookies?",
+    "answer_contains": [
+      "excluding everything that involves credentials"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "What do I tell a client that lacks permission?",
+    "answer_contains": [
+      "doesn't have enough privileges"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How do I stop a stream being cut off when nothing is sent for a while?",
+    "answer_contains": [
+      "keep alive"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "Can an error message be more than plain text?",
+    "answer_contains": [
+      "You could pass a `dict`, a `list`, etc."
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "What happens if someone closes their tab during a live chat?",
+    "answer_contains": [
+      "WebSocketDisconnect"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "Should each container run several copies of the app in a cluster?",
+    "answer_contains": [
+      "single Uvicorn process per container",
+      "single process per container"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "Who gives out website certificates for free?",
+    "answer_contains": [
+      "Let's Encrypt"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How can I return a web page instead of data?",
+    "answer_contains": [
+      "To return a response with HTML directly"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How can I avoid reading the configuration file on every request?",
+    "answer_contains": [
+      "lru_cache"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "Can a user send several attachments together?",
+    "answer_contains": [
+      "upload several files at the same time"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "Is doing many things at once the same as doing them in parallel?",
+    "answer_contains": [
+      "parallelism"
+    ]
+  },
+  {
+    "kind": "everyday",
+    "question": "How do I swap real configuration for fake values in tests?",
+    "answer_contains": [
+      "app.dependency_overrides",
+      "override the `get_settings`",
+      "dependency override"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What does expose_headers do?",
+    "answer_contains": [
+      "expose_headers"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "How do I use exclude_unset?",
+    "answer_contains": [
+      "exclude_unset"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What is jsonable_encoder for?",
+    "answer_contains": [
+      "jsonable_encoder"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What arguments does add_task take?",
+    "answer_contains": [
+      ".add_task()"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What does EventSourceResponse do?",
+    "answer_contains": [
+      "EventSourceResponse"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What is raw_data for?",
+    "answer_contains": [
+      "raw_data"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What does the --workers option do?",
+    "answer_contains": [
+      "--workers"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "When do I raise WebSocketException?",
+    "answer_contains": [
+      "WebSocketException"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What is default_response_class?",
+    "answer_contains": [
+      "default_response_class"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What does table=True mean?",
+    "answer_contains": [
+      "table=True"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What is X-Forwarded-Proto?",
+    "answer_contains": [
+      "X-Forwarded-Proto"
+    ]
+  },
+  {
+    "kind": "exact",
+    "question": "What does --no-cache-dir do?",
+    "answer_contains": [
+      "--no-cache-dir"
+    ]
+  }
+]

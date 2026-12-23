@@ -1,7 +1,7 @@
 # Checkpoint 06: Chat with Your Documents (RAG)
 
 **Goal:** add a document, ask about it, and get an answer that shows its source.
-**Status:** built and tested by Claude (Ismail still needs to try it live)
+**Status:** done
 
 ## Step 1: Measure before designing
 - **What:** Tested the free embedding models with the real key.
@@ -67,7 +67,7 @@ The 5 live questions covered a direct question, a follow-up, a different wording
 ## Known limits
 - Scanned PDFs, images and complex tables are not supported.
 - A citation shows what the model says it used. Readers should still check it.
-- Search by meaning can miss exact codes and names. Checkpoint 07 adds keyword search.
+- Search by meaning can miss exact codes and names. Checkpoint 07 fixes this.
 
 ## What I did and learned (Ismail)
 

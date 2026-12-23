@@ -84,7 +84,7 @@ async def chat_stream(
         except ModelError as error:
             await limiter.give_back(user.email, day)
             raise HTTPException(error.status_code, error.message) from error
-        chunks = await store.search(user.email, vector, CHUNKS_PER_QUESTION)
+        chunks = await store.search(user.email, vector, messages[-1].content, CHUNKS_PER_QUESTION)
         if not chunks:
             await limiter.give_back(user.email, day)
             raise HTTPException(409, "Add a document first, then ask about it.")

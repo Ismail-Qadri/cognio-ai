@@ -187,3 +187,17 @@ def test_embedding_problems_become_model_errors(upstream, expected):
         asyncio.run(_embed(lambda request: httpx2.Response(upstream, json={"embeddings": []})))
 
     assert caught.value.status_code == expected
+
+
+def test_exact_codes_are_found_even_when_the_meaning_is_far(client_for, monkeypatch):
+    async def same_vector(self, texts_or_question, texts=None):
+        vector = [1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 1)
+        return vector if texts is None else [vector for _ in texts]
+
+    monkeypatch.setattr(FakeEmbedder, "embed_question", same_vector)
+    monkeypatch.setattr(FakeEmbedder, "embed_document", same_vector)
+    client = client_for()
+    pages = [f"General note number {number}." for number in range(20)] + ["Code E42: low power."]
+    upload(client, "manual.pdf", make_pdf(*pages))
+
+    assert "Code E42" in ask(client, "What is E42?").text
