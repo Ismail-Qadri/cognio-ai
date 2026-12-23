@@ -132,6 +132,13 @@ def test_adds_the_way_by_car(client_for, monkeypatch):  # noqa: F811
     assert "12.2 km, about 14 minutes without traffic" in client.gateway.results[0]["result"]
 
 
+def test_a_corrected_answer_is_sent_to_the_website(client_for):  # noqa: F811
+    client = client_for([call("find_places", **FIND)], "I found 9.", "I found 2.")
+    client.gateway.report = ["It says 9, but the results say 2."]
+
+    assert ("replace", {"text": "I found 2."}) in events_from(ask(client))
+
+
 def roads_with(handler, *trips) -> list[Road | None]:
     async def ask_all():
         async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:

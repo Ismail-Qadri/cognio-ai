@@ -4,12 +4,14 @@ version = "0.1.0"
 description = "Cognio AI backend"
 requires-python = ">=3.12"
 dependencies = [
+    "a2a-sdk[http-server]>=1.4.1",
     "aiosqlite",
     "fastapi",
     "httpx2",
     "langgraph",
     "langgraph-checkpoint-postgres",
     "langgraph-checkpoint-sqlite",
+    "mcp>=2.4.1",
     "pgvector",
     "psycopg[binary,pool]",
     "pydantic-settings",

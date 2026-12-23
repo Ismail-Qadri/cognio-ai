@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = open_database(settings.database_url)
     await create_tables(engine)
     app.state.usage_limiter = UsageLimiter(engine, settings.daily_messages)
+    app.state.a2a_limiter = UsageLimiter(engine, settings.a2a_daily_messages)
     app.state.document_store = DocumentStore(engine)
     app.state.note_store = NoteStore(engine)
     app.state.place_store = PlaceStore(engine)
@@ -57,6 +58,10 @@ def create_app() -> FastAPI:
     app.include_router(notes_router, prefix="/api/v1")
     app.include_router(documents_router, prefix="/api/v1")
     app.include_router(chat_router, prefix="/api/v1")
+    if get_settings().a2a_is_on:
+        from app.partners.server import add_a2a  # Large, so it is only loaded when it is used.
+
+        add_a2a(app, get_settings())
     return app
 
 

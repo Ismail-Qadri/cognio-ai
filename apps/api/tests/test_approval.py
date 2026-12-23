@@ -9,7 +9,7 @@ from app.ai.gateway import ModelError
 from app.api.chat import get_gateway
 from app.documents.dependencies import get_embedder
 from tests.fakes import FakeEmbedder, make_pdf
-from tests.test_agent import ScriptedGateway, ask, call, events_from
+from tests.test_agent import CHECK, ScriptedGateway, ask, call, events_from
 
 SAVE = [call("save_note", title="Leave", content="24 days a year")]
 
@@ -55,7 +55,7 @@ def test_approval_saves_the_note_and_continues(client_for):
     client = client_for(SAVE, "Saved.")
     events = events_from(decide(client, pause(client)))
 
-    assert [name for name, _ in events] == ["step", "step", "delta", "done"]
+    assert [name for name, _ in events] == ["step", "step", "delta", *CHECK, "done"]
     assert events[1][1]["status"] == "done"
     assert titles(client) == ["Leave"]
     assert client.get("/api/v1/auth/me").json()["messages_left"] == 1  # One message in total.

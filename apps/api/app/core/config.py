@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,15 @@ class Settings(BaseSettings):
     allowed_emails: str = ""
     daily_messages: int = 30
 
+    # Lets other agents ask the places agent. It stays off without a key of 32 characters or more.
+    a2a_key: SecretStr = SecretStr("")
+    a2a_daily_messages: int = 20  # Shared by all agents together.
+    # The backend's own address. Render sets the second name by itself.
+    public_url: str = Field(
+        "http://127.0.0.1:8000",
+        validation_alias=AliasChoices("COGNIO_PUBLIC_URL", "RENDER_EXTERNAL_URL"),
+    )
+
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
 
@@ -30,6 +39,10 @@ class Settings(BaseSettings):
             if url.startswith(prefix):
                 return "postgresql+psycopg://" + url.removeprefix(prefix)
         return url
+
+    @property
+    def a2a_is_on(self) -> bool:
+        return len(self.a2a_key.get_secret_value()) >= 32
 
     def is_allowed(self, email: str) -> bool:
         allowed = {one.strip().casefold() for one in self.allowed_emails.split(",")}

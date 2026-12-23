@@ -1,7 +1,7 @@
 # Checkpoint 10: Maps and GeoAI
 
 **Goal:** ask about places in plain words, and get a checked answer with a map.
-**Status:** built and tested by Claude (needs pushing to go live)
+**Status:** done and pushed
 
 ## Step 1: Choose the data
 - **What:** 1,382 places in Lucknow from OpenStreetMap, in `apps/api/data/places/lucknow.json`.

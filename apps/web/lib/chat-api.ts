@@ -45,6 +45,7 @@ type Listeners = {
   onSources: (sources: Source[]) => void;
   onStep: (step: Step) => void;
   onMap: (map: MapView) => void;
+  onReplace: (text: string) => void; // A corrected answer, instead of everything so far.
 };
 
 /** How a reply ended. An agent that needs approval ends with "waiting". */
@@ -60,9 +61,14 @@ export async function streamChat(
   signal: AbortSignal,
 ): Promise<Outcome> {
   const response = await (mode === "agent"
-    ? postJson("/agent/stream", { messages }, signal)
+    ? postJson("/agent/stream", { messages, time_zone: timeZone() }, signal)
     : postJson("/chat/stream", { messages, use_documents: mode === "documents" }, signal));
   return readReply(response, listeners);
+}
+
+/** For example "Asia/Kolkata", so that "today" means the reader's today. */
+function timeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 /** Answers a paused agent, which then continues where it stopped. */
@@ -76,7 +82,7 @@ export async function streamDecision(
 
 async function readReply(
   response: Response,
-  { onText, onSources, onStep, onMap }: Listeners,
+  { onText, onSources, onStep, onMap, onReplace }: Listeners,
 ): Promise<Outcome> {
   if (!response.body) throw new ApiError("The reply was empty. Try again.");
 
@@ -101,6 +107,7 @@ async function readReply(
       if (name === "step") onStep(data);
       if (name === "map") onMap(data);
       if (name === "delta") onText(data.text);
+      if (name === "replace") onReplace(data.text);
       if (name === "error") throw new ApiError(data.message);
       if (name === "approval") {
         return { status: "waiting", approval: { runId: data.run_id, actions: data.actions } };

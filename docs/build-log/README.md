@@ -16,7 +16,9 @@ This folder records how Cognio AI is built: what was done at each step, why, who
 | [07](checkpoint-07-search-quality.md) | Better search, with proof | Done |
 | [08](checkpoint-08-first-agent.md) | First AI agent | Done |
 | [09](checkpoint-09-langgraph-approvals.md) | LangGraph and human approval | Done |
-| [10](checkpoint-10-maps-and-geoai.md) | Maps and GeoAI | In progress |
+| [10](checkpoint-10-maps-and-geoai.md) | Maps and GeoAI | Done |
+| [11](checkpoint-11-checking-agent-and-mcp.md) | A checking agent and MCP | In progress |
+| [12](checkpoint-12-a2a.md) | Agents that talk to each other (A2A) | In progress |
 
 ## Template for each step
 - **What:** the change that was made

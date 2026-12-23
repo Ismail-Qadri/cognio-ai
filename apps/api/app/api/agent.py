@@ -3,16 +3,19 @@ from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.agents.calculator import calculator
+from app.agents.docs_tool import docs_tool
 from app.agents.document_search import document_reader, document_search
 from app.agents.graph import (
     AgentContext,
     AgentState,
+    AnswerReplaced,
     ApprovalNeeded,
     Step,
     first_state,
@@ -90,6 +93,7 @@ class AgentServices:
             weather_tool(self._http_client),
             find_places(self.places, maps),
             measure_distance(self.places, self.roads, maps),
+            docs_tool(),
             read_notes(self.email, self._notes),
             save_note(self.email, self._notes, run_id),
         ]
@@ -107,18 +111,31 @@ class AgentServices:
 Services = Annotated[AgentServices, Depends()]
 
 
+class AgentRequest(Conversation):
+    time_zone: str = Field("UTC", max_length=64)
+
+
+def today(time_zone: str, now: datetime | None = None) -> str:
+    """In India, the new day starts 5.5 hours before it does in UTC."""
+    try:
+        zone = ZoneInfo(time_zone)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        zone, time_zone = UTC, "UTC"
+    return f"Today is {(now or datetime.now(UTC)).astimezone(zone):%A, %d %B %Y} ({time_zone})."
+
+
 class Decision(BaseModel):
     approved: bool
 
 
 @router.post("/stream")
-async def start_run(body: Conversation, services: Services) -> StreamingResponse:
+async def start_run(body: AgentRequest, services: Services) -> StreamingResponse:
     day = await use_message(services.user, services.limiter)
     for old_run in await services.runs.expired(services.email):
         await services.forget(old_run)
 
     available = await services.documents.all_for(services.email)
-    instructions = f"{INSTRUCTIONS}\nToday is {datetime.now(UTC):%A, %d %B %Y} (UTC)."
+    instructions = INSTRUCTIONS
     cities = ", ".join(await services.places.cities())
     instructions += f"\nThe map tools only cover: {cities}. A map is shown with your answer, so "
     instructions += (
@@ -130,7 +147,7 @@ async def start_run(body: Conversation, services: Services) -> StreamingResponse
 
     run_id = await services.runs.start(services.email)
     context = services.context(run_id, available, [], [])
-    state = first_state(services.gateway, body.messages, instructions)
+    state = first_state(services.gateway, body.messages, instructions, today(body.time_zone))
     return _stream(_events(services, run_id, context, start=state, day=day))
 
 
@@ -176,6 +193,8 @@ async def _events(
                 await services.runs.pause(run_id)
                 is_paused = True
                 yield sse("approval", {"run_id": str(run_id), **part.model_dump()})
+            elif isinstance(part, AnswerReplaced):
+                yield sse("replace", part.model_dump())
             elif isinstance(part, Step):
                 yield sse("step", part.model_dump())
             elif isinstance(part, StreamEnd):

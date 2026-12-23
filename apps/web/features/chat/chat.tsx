@@ -19,7 +19,7 @@ const COLUMN = "mx-auto w-full max-w-3xl px-5 sm:px-8";
 const MODE_HINTS: Record<Mode, string> = {
   chat: "",
   documents: "Answers come from your documents.",
-  agent: "The agent can use your documents and notes, calculate, check the weather and find places in Lucknow.",
+  agent: "The agent can use your documents and notes, calculate, check the weather, find places in Lucknow and search Microsoft's documentation. A second agent checks its answers.",
 };
 const ICON_BUTTON = "rounded-lg p-2.5 hover:bg-tint";
 

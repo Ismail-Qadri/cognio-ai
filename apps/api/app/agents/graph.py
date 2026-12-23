@@ -1,6 +1,6 @@
 """The agent as a LangGraph graph. It works like the loop from Checkpoint 08, but can pause.
 
-model -> (no tools needed) -> end
+model -> (no tools needed) -> check -> end
   ^  \\-> approval -> tools -\\      approval is skipped for tools that only read
   |  \\-------------> tools -|
   \\-------------------------/
@@ -21,8 +21,17 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, ValidationError
 
+from app.agents.checker import MAX_EVIDENCE, CheckFailed, check_answer
 from app.agents.tools import Tool, ToolError
-from app.ai.gateway import AgentGateway, ChatMessage, StreamEnd, TextDelta, ToolCall, TurnEnd
+from app.ai.gateway import (
+    AgentGateway,
+    ChatMessage,
+    ModelError,
+    StreamEnd,
+    TextDelta,
+    ToolCall,
+    TurnEnd,
+)
 from app.documents.store import FoundChunk
 from app.places.models import MapView
 
@@ -33,6 +42,8 @@ MAX_TURNS = 6
 MAX_CALLS_PER_TURN = 5
 MAX_SECONDS = 60
 TOOL_SECONDS = 20
+CHECK_SECONDS = 20
+MESSAGES_TO_CHECK = 5
 REFUSED = "The user said no. Don't try this again unless they ask for it."
 MAX_FAILURES = 2  # A failed request may be tried once more, because services recover.
 
@@ -44,6 +55,12 @@ class Step(BaseModel):
     label: str
     status: Literal["running", "done", "failed"]
     detail: str = ""
+
+
+class AnswerReplaced(BaseModel):
+    """A corrected answer, which takes the place of everything written so far."""
+
+    text: str
 
 
 class Action(BaseModel):
@@ -70,6 +87,9 @@ class AgentState(TypedDict):
     sources: list[dict]
     maps: list[dict]
     has_text: bool
+    # Runs that were paused before these two existed don't have them.
+    conversation: str
+    answer: str  # What the model wrote in its latest turn.
     truncated: bool
 
 
@@ -88,11 +108,11 @@ class AgentContext:
 
 
 def first_state(
-    gateway: AgentGateway, messages: list[ChatMessage], instructions: str
+    gateway: AgentGateway, messages: list[ChatMessage], instructions: str, today: str = ""
 ) -> AgentState:
     return AgentState(
         history=gateway.start_history(messages),
-        instructions=instructions,
+        instructions=f"{instructions}\n{today}",
         calls=[],
         approved=False,
         turn=0,
@@ -101,6 +121,10 @@ def first_state(
         sources=[],
         maps=[],
         has_text=False,
+        conversation="\n\n".join(
+            [today, *(f"{one.role}: {one.content[:4000]}" for one in messages[-MESSAGES_TO_CHECK:])]
+        ),
+        answer="",
         truncated=False,
     )
 
@@ -116,7 +140,7 @@ async def ask_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     specs = [] if is_last else [tool.spec() for tool in context.tools]
 
     end = TurnEnd(history=[], calls=[], truncated=False)
-    has_text, starts_new_text = state["has_text"], True
+    has_text, starts_new_text, answer = state["has_text"], True, ""
     async for part in context.gateway.stream_turn(state["history"], specs, state["instructions"]):
         if isinstance(part, TurnEnd):
             end = part
@@ -124,6 +148,7 @@ async def ask_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
         if starts_new_text and has_text:
             write(TextDelta(text="\n\n"))
         starts_new_text, has_text = False, True
+        answer += part.text
         write(part)
 
     return {
@@ -131,6 +156,7 @@ async def ask_model(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
         "calls": [] if is_last else [call.model_dump() for call in end.calls],
         "turn": turn,
         "has_text": has_text,
+        "answer": answer,
         "truncated": end.truncated,
     }
 
@@ -182,9 +208,39 @@ async def use_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     }
 
 
+async def review(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
+    """A second agent checks the answer. If it finds a mistake, the first one corrects it."""
+    context, write = runtime.context, get_stream_writer()
+    step = Step(id="check", label="Check the answer against the results", status="running")
+    write(step)
+    results = [f"{request}\n{result}" for request, result in state["finished"].items()]
+    problems = []
+    try:
+        async with asyncio.timeout(CHECK_SECONDS):
+            problems = await check_answer(
+                context.gateway, state.get("conversation", ""), results, state["answer"]
+            )
+            if problems:
+                write(AnswerReplaced(text=await _corrected(context, state, problems)))
+    except (ModelError, CheckFailed, TimeoutError):
+        # The answer is already on the screen, so keep it, but say that it wasn't confirmed.
+        if problems:
+            label, detail = "Possible mistakes in this answer", _listed(problems)
+        else:
+            label, detail = "This answer couldn't be checked", "The checking agent didn't respond."
+        write(step.model_copy(update={"status": "failed", "label": label, "detail": detail}))
+        return {}
+    detail = f"Corrected:\n{_listed(problems)}" if problems else "No mistakes were found."
+    write(step.model_copy(update={"status": "done", "detail": detail}))
+    return {}
+
+
 def after_model(state: AgentState, runtime: Runtime[AgentContext]) -> str:
     if not state["calls"]:
-        return END
+        # Without tool results there is nothing to compare the answer with.
+        size = sum(len(result) for result in state["finished"].values())
+        can_check = 0 < size <= MAX_EVIDENCE and state.get("answer") and not state["truncated"]
+        return "review" if can_check else END
     return "ask_for_approval" if _actions(state, runtime.context) else "use_tools"
 
 
@@ -193,8 +249,12 @@ def build_agent(checkpointer: BaseCheckpointSaver):
     graph.add_node(ask_model)
     graph.add_node(ask_for_approval)
     graph.add_node(use_tools)
+    graph.add_node(review)
     graph.add_edge(START, "ask_model")
-    graph.add_conditional_edges("ask_model", after_model, ["ask_for_approval", "use_tools", END])
+    graph.add_conditional_edges(
+        "ask_model", after_model, ["ask_for_approval", "use_tools", "review", END]
+    )
+    graph.add_edge("review", END)
     graph.add_edge("ask_for_approval", "use_tools")
     graph.add_edge("use_tools", "ask_model")
     return graph.compile(checkpointer=checkpointer)
@@ -202,7 +262,7 @@ def build_agent(checkpointer: BaseCheckpointSaver):
 
 async def run_agent(
     agent, run_id: str, context: AgentContext, start: AgentState | None, approved: bool = False
-) -> AsyncIterator[Step | TextDelta | ApprovalNeeded | StreamEnd]:
+) -> AsyncIterator[Step | TextDelta | AnswerReplaced | ApprovalNeeded | StreamEnd]:
     """Start a run, or continue a paused one when `start` is None."""
     truncated = False
     async for kind, part in agent.astream(
@@ -224,6 +284,31 @@ async def run_agent(
 
 
 # Helpers
+
+
+def _listed(problems: list[str]) -> str:
+    return "\n".join(f"- {problem}" for problem in problems)
+
+
+async def _corrected(context: AgentContext, state: AgentState, problems: list[str]) -> str:
+    request = (
+        "A reviewer compared your last answer with the tool results and reported this:\n"
+        f"{_listed(problems)}\n"
+        "Write the complete answer again with these mistakes corrected, and change nothing else. "
+        "If a report is wrong, keep that part. Don't mention the reviewer or the correction."
+    )
+    history = context.gateway.start_history([ChatMessage(role="user", content=request)])
+    text = ""
+    async for part in context.gateway.stream_turn(
+        state["history"] + history, [], state["instructions"]
+    ):
+        if isinstance(part, TextDelta):
+            text += part.text
+        elif part.truncated:
+            raise CheckFailed
+    if not text.strip():
+        raise CheckFailed
+    return text
 
 
 def _actions(state: AgentState, context: AgentContext) -> list[Action]:

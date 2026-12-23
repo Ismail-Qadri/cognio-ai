@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import UTC, datetime
 
 import httpx2
 import pytest
@@ -13,11 +14,15 @@ from app.agents.tools import Tool, ToolError
 from app.agents.weather import WeatherInput, weather_tool
 from app.ai.gateway import ChatMessage, ModelError, StreamEnd, TextDelta, ToolCall, TurnEnd
 from app.ai.gemini import GeminiGateway
+from app.api.agent import today
 from app.api.chat import get_gateway
 from app.documents.dependencies import get_embedder
 from tests.fakes import FakeEmbedder, make_pdf
 
 QUESTION = [ChatMessage(role="user", content="hi")]
+CHECKING = Step(id="check", label="Check the answer against the results", status="running")
+CHECKED = CHECKING.model_copy(update={"status": "done", "detail": "No mistakes were found."})
+CHECK = ["step", "step"]  # The events that every answer with tool results ends with.
 
 
 def call(name: str, call_id: str = "1", **arguments) -> ToolCall:
@@ -31,6 +36,8 @@ class ScriptedGateway:
         self.turns = list(turns)
         self.tools_offered: list[list[str]] = []
         self.results: list[dict] = []
+        self.report: list[str] | ModelError = []  # What the checking agent says.
+        self.checked: list[str] = []
 
     def start_history(self, messages):
         return [message.model_dump() for message in messages]
@@ -40,6 +47,13 @@ class ScriptedGateway:
         return {"call_id": tool_call.id, "result": result}
 
     async def stream_turn(self, history, tools, instructions):
+        if [tool.name for tool in tools] == ["report_check"]:
+            self.checked.append(history[0]["content"])
+            if isinstance(self.report, ModelError):
+                raise self.report
+            report = call("report_check", problems=self.report)
+            yield TurnEnd(history=[], calls=[report], truncated=False)
+            return
         self.tools_offered.append([tool.name for tool in tools])
         self.instructions = instructions
         turn = self.turns.pop(0) if len(self.turns) > 1 else self.turns[0]
@@ -72,6 +86,8 @@ def test_uses_a_tool_then_answers():
         Step(id="1", label="Calculate 6 * 7", status="running"),
         Step(id="1", label="Calculate 6 * 7", status="done", detail="42"),
         TextDelta(text="It is 42."),
+        CHECKING,
+        CHECKED,
         StreamEnd(truncated=False),
     ]
     assert gateway.results == [{"result": "42"}]
@@ -89,7 +105,7 @@ def test_a_model_that_never_stops_is_stopped():
 
     assert len(gateway.tools_offered) == graph.MAX_TURNS
     assert gateway.tools_offered[-1] == []  # The last turn can only answer.
-    assert parts[-2:] == [TextDelta(text="Done."), StreamEnd(truncated=False)]
+    assert parts[-4:] == [TextDelta(text="Done."), CHECKING, CHECKED, StreamEnd(truncated=False)]
 
 
 def test_running_out_of_time_forces_an_answer(monkeypatch):
@@ -357,7 +373,7 @@ def test_agent_searches_only_your_documents_and_shows_sources(client_for):
     client.post("/api/v1/documents", files={"file": ("handbook.pdf", pdf)})
     events = events_from(ask(client))
 
-    assert [name for name, _ in events] == ["step", "sources", "step", "delta", "done"]
+    assert [name for name, _ in events] == ["step", "sources", "step", "delta", *CHECK, "done"]
     assert events[1][1]["sources"][0]["page"] == 1
     assert events[2][1]["detail"] == "handbook.pdf, page 1"
 
@@ -400,3 +416,16 @@ def test_agent_reports_model_errors_and_gives_the_message_back(client_for):
 
     assert events_from(ask(client)) == [("error", {"message": "Busy."})]
     assert client.get("/api/v1/auth/me").json()["messages_left"] == 2
+
+
+@pytest.mark.parametrize(
+    ("time_zone", "expected"),
+    [
+        ("Asia/Calcutta", "Thursday, 24 December 2026"),
+        ("UTC", "Wednesday, 23 December 2026"),
+        ("../../etc/passwd", "Wednesday, 23 December 2026"),
+        ("Nowhere/Land", "Wednesday, 23 December 2026"),
+    ],
+)
+def test_today_is_the_readers_today(time_zone, expected):
+    assert expected in today(time_zone, datetime(2026, 12, 23, 18, 45, tzinfo=UTC))

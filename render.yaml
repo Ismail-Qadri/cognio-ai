@@ -18,6 +18,8 @@ services:
         sync: false
       - key: COGNIO_GEMINI_API_KEY
         sync: false
+      - key: COGNIO_A2A_KEY
+        sync: false
       - key: COGNIO_GOOGLE_CLIENT_ID
         sync: false
       - key: COGNIO_ALLOWED_EMAILS

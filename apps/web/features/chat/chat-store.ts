@@ -192,6 +192,7 @@ async function receive(chatId: string, exchangeId: string, request: Request) {
         onText: (text) => update((one) => ({ answer: one.answer + text })),
         onSources: (sources) => update(() => ({ sources })),
         onStep: (step) => update(({ steps = [] }) => ({ steps: withStep(steps, step) })),
+        onReplace: (text) => update(() => ({ answer: text })),
         onMap: (map) => update(({ maps = [] }) => ({ maps: [...maps, map] })),
       },
       controller.signal,
