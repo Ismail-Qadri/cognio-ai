@@ -4,7 +4,7 @@ import json
 import httpx2
 import pytest
 
-from app.ai.gateway import ChatMessage, ModelError, ModelReply, StreamEnd, TextDelta
+from app.ai.gateway import ChatMessage, ModelError, ModelReply, StreamEnd, TextDelta, Usage
 from app.ai.gemini import GeminiGateway
 
 GOOD_REPLY = {
@@ -112,3 +112,19 @@ def test_stream_maps_provider_errors():
         stream(lambda request: httpx2.Response(429, text="private details"))
 
     assert caught.value.status_code == 429
+
+
+def test_counts_what_was_used_including_thinking():
+    used = {"total_input_tokens": 40, "total_output_tokens": 9, "total_thought_tokens": 6}
+    done = COMPLETED | {"interaction": {"status": "completed", "usage": used}}
+
+    async def ask() -> Usage:
+        transport = httpx2.MockTransport(lambda _: httpx2.Response(200, text=sse(DELTA, done)))
+        async with httpx2.AsyncClient(transport=transport) as client:
+            gateway = GeminiGateway(client, "key", "model")
+            for _ in range(2):
+                async for _ in gateway.stream([ChatMessage(role="user", content="hi")]):
+                    pass
+            return gateway.usage
+
+    assert asyncio.run(ask()) == Usage(calls=2, input_tokens=80, output_tokens=30)

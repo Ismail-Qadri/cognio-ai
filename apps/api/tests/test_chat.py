@@ -1,6 +1,6 @@
 import pytest
 
-from app.ai.gateway import ModelError, ModelReply, StreamEnd, TextDelta
+from app.ai.gateway import ModelError, ModelReply, StreamEnd, TextDelta, Usage
 from app.api.chat import get_gateway
 from app.documents.dependencies import get_embedder
 from tests.fakes import FakeEmbedder
@@ -11,6 +11,7 @@ class FakeGateway:
 
     def __init__(self, error: ModelError | None = None) -> None:
         self.error = error
+        self.usage = Usage()
 
     async def generate(self, prompt: str) -> ModelReply:
         if self.error:

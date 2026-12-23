@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     # Emails that may use the app, separated by commas.
     allowed_emails: str = ""
     daily_messages: int = 30
+    owner_email: str = ""  # May see how the app works for everyone, without names or texts.
 
     # Lets other agents ask the places agent. It stays off without a key of 32 characters or more.
     a2a_key: SecretStr = SecretStr("")
@@ -43,6 +44,9 @@ class Settings(BaseSettings):
     @property
     def a2a_is_on(self) -> bool:
         return len(self.a2a_key.get_secret_value()) >= 32
+
+    def is_owner(self, email: str) -> bool:
+        return bool(email) and email.casefold() == self.owner_email.strip().casefold()
 
     def is_allowed(self, email: str) -> bool:
         allowed = {one.strip().casefold() for one in self.allowed_emails.split(",")}

@@ -4,9 +4,11 @@ from contextlib import asynccontextmanager
 import httpx2
 from fastapi import FastAPI
 
+from app.activity.store import ActivityStore
 from app.agents.checkpoints import open_checkpointer
 from app.agents.graph import build_agent
 from app.agents.runs import RunStore
+from app.api.activity import router as activity_router
 from app.api.agent import router as agent_router
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
@@ -36,6 +38,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.place_store = PlaceStore(engine)
     await app.state.place_store.load_files()
     app.state.run_store = RunStore(engine)
+    app.state.activity_store = ActivityStore(engine)
+    await app.state.activity_store.remove_old()
     try:
         async with (
             httpx2.AsyncClient(timeout=60) as client,
@@ -46,6 +50,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             app.state.agent = build_agent(checkpointer)
             yield
     finally:
+        await app.state.activity_store.finish_saving()
         await engine.dispose()
 
 
@@ -57,6 +62,7 @@ def create_app() -> FastAPI:
     app.include_router(agent_router, prefix="/api/v1")
     app.include_router(notes_router, prefix="/api/v1")
     app.include_router(documents_router, prefix="/api/v1")
+    app.include_router(activity_router, prefix="/api/v1")
     app.include_router(chat_router, prefix="/api/v1")
     if get_settings().a2a_is_on:
         from app.partners.server import add_a2a  # Large, so it is only loaded when it is used.

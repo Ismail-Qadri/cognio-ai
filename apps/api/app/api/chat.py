@@ -5,8 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.activity.record import Stopwatch
 from app.ai.gateway import ModelError, ModelGateway, ModelReply, TextDelta
 from app.ai.gemini import GeminiGateway
+from app.api.activity import Activity
 from app.api.conversation import STREAM_HEADERS, Conversation, sse
 from app.auth.dependencies import CurrentUser
 from app.core.config import Settings, get_settings
@@ -61,6 +63,7 @@ async def chat_stream(
     limiter: Limiter,
     store: Store,
     embedder: CurrentEmbedder,
+    activity: Activity,
     gateway: Annotated[ModelGateway, Depends(get_gateway)],
 ) -> StreamingResponse:
     day = await use_message(user, limiter)
@@ -78,6 +81,8 @@ async def chat_stream(
             raise HTTPException(409, "Add a document first, then ask about it.")
         messages, instructions = add_excerpts(messages, chunks), INSTRUCTIONS
 
+    watch = Stopwatch("documents" if body.use_documents else "chat")
+
     async def events() -> AsyncIterator[str]:
         """Turn the reply into server-sent events: many "delta", then one "done" or "error"."""
         if chunks:
@@ -85,13 +90,18 @@ async def chat_stream(
         try:
             async for part in gateway.stream(messages, instructions):
                 if isinstance(part, TextDelta):
+                    watch.text_arrived()
                     yield sse("delta", {"text": part.text})
                 else:
+                    watch.outcome = "done"
                     yield sse("done", {"truncated": part.truncated})
         except ModelError as error:
             # The 200 status has already been sent, so errors travel inside the stream.
+            watch.failed(error.message)
             await limiter.give_back(user.email, day)
             yield sse("error", {"message": error.message})
+        finally:
+            activity.save_soon(user.email, watch.record(gateway.usage))
 
     return StreamingResponse(
         events(),

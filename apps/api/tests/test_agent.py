@@ -12,7 +12,7 @@ from app.agents.calculator import calculate, calculator
 from app.agents.graph import AgentContext, Step, build_agent, first_state, run_agent
 from app.agents.tools import Tool, ToolError
 from app.agents.weather import WeatherInput, weather_tool
-from app.ai.gateway import ChatMessage, ModelError, StreamEnd, TextDelta, ToolCall, TurnEnd
+from app.ai.gateway import ChatMessage, ModelError, StreamEnd, TextDelta, ToolCall, TurnEnd, Usage
 from app.ai.gemini import GeminiGateway
 from app.api.agent import today
 from app.api.chat import get_gateway
@@ -34,6 +34,7 @@ class ScriptedGateway:
 
     def __init__(self, *turns: str | list[ToolCall] | ModelError) -> None:
         self.turns = list(turns)
+        self.usage = Usage(calls=2, input_tokens=900, output_tokens=100)
         self.tools_offered: list[list[str]] = []
         self.results: list[dict] = []
         self.report: list[str] | ModelError = []  # What the checking agent says.

@@ -1,11 +1,11 @@
-import { FileText, LogOut, NotebookPen, SquarePen, Trash2 } from "lucide-react";
+import { Activity, FileText, LogOut, NotebookPen, SquarePen, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { User } from "@/features/auth/auth-api";
 import { ThemeToggle } from "./theme-toggle";
 import { chatTitle, isWriting, type Chat } from "./types";
 
-export type Page = "chat" | "documents" | "notes";
+export type Page = "chat" | "documents" | "notes" | "activity";
 
 type Props = {
   chats: Chat[];
@@ -55,6 +55,10 @@ export function Sidebar({
       <PageButton page="notes" current={page} onOpen={onOpenPage}>
         <NotebookPen size={18} aria-hidden />
         Notes
+      </PageButton>
+      <PageButton page="activity" current={page} onOpen={onOpenPage}>
+        <Activity size={18} aria-hidden />
+        Activity
       </PageButton>
 
       <nav aria-label="Your chats" className="mt-4 min-h-0 flex-1 border-t border-line pt-4 overflow-y-auto">

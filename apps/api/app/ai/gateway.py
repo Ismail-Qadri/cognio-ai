@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from pydantic import BaseModel
@@ -58,6 +59,15 @@ class TurnEnd(BaseModel):
     truncated: bool
 
 
+@dataclass
+class Usage:
+    """What one gateway has used so far. Each question gets its own gateway."""
+
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
 class ModelError(Exception):
     """A model call failed. The message is safe to show to users."""
 
@@ -70,6 +80,8 @@ class ModelError(Exception):
 class ModelGateway(Protocol):
     """What the rest of the app needs from any AI provider."""
 
+    usage: Usage
+
     async def generate(self, prompt: str) -> ModelReply: ...
 
     def stream(
@@ -79,6 +91,8 @@ class ModelGateway(Protocol):
 
 class AgentGateway(Protocol):
     """What an agent needs from an AI provider. History items use the provider's own format."""
+
+    usage: Usage
 
     def start_history(self, messages: list[ChatMessage]) -> list[dict]: ...
 

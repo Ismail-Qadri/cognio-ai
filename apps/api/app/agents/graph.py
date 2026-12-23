@@ -21,6 +21,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command, interrupt
 from pydantic import BaseModel, ValidationError
 
+from app.activity.record import ToolUse
 from app.agents.checker import MAX_EVIDENCE, CheckFailed, check_answer
 from app.agents.tools import Tool, ToolError
 from app.ai.gateway import (
@@ -101,6 +102,8 @@ class AgentContext:
     tools: list[Tool]
     sources: list[FoundChunk] = field(default_factory=list)
     maps: list[MapView] = field(default_factory=list)
+    tool_uses: list[ToolUse] = field(default_factory=list)  # For monitoring.
+    check: str = ""
     deadline: float = field(default_factory=lambda: time.monotonic() + MAX_SECONDS)
 
     def tool(self, name: str) -> Tool | None:
@@ -178,7 +181,7 @@ async def use_tools(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
     for step in steps:
         write(step)
     results = await asyncio.gather(
-        *(_use_tool(context, call, finished, failures, state["approved"]) for call in allowed)
+        *(_timed(context, call, finished, failures, state["approved"]) for call in allowed)
     )
 
     # Every request needs a result, or the provider refuses the next turn.
@@ -223,6 +226,7 @@ async def review(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
             if problems:
                 write(AnswerReplaced(text=await _corrected(context, state, problems)))
     except (ModelError, CheckFailed, TimeoutError):
+        context.check = "possible mistakes" if problems else "not checked"
         # The answer is already on the screen, so keep it, but say that it wasn't confirmed.
         if problems:
             label, detail = "Possible mistakes in this answer", _listed(problems)
@@ -230,6 +234,7 @@ async def review(state: AgentState, runtime: Runtime[AgentContext]) -> dict:
             label, detail = "This answer couldn't be checked", "The checking agent didn't respond."
         write(step.model_copy(update={"status": "failed", "label": label, "detail": detail}))
         return {}
+    context.check = "corrected" if problems else "no mistakes"
     detail = f"Corrected:\n{_listed(problems)}" if problems else "No mistakes were found."
     write(step.model_copy(update={"status": "done", "detail": detail}))
     return {}
@@ -338,6 +343,15 @@ def _label(context: AgentContext, call: ToolCall) -> str:
         return tool.label(tool.input.model_validate(call.arguments))
     except ValidationError:
         return "Use a tool"
+
+
+async def _timed(context: AgentContext, call: ToolCall, *rest) -> tuple[bool, str]:
+    started = time.monotonic()
+    worked, output = await _use_tool(context, call, *rest)
+    if context.tool(call.name) and output != REFUSED:  # The model can invent names.
+        seconds = round(time.monotonic() - started, 2)
+        context.tool_uses.append(ToolUse(name=call.name, seconds=seconds, worked=worked))
+    return worked, output
 
 
 async def _use_tool(

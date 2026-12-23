@@ -1,8 +1,7 @@
 import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 
+import { Markdown } from "@/components/markdown";
 import { callApi } from "@/lib/api";
 
 type Note = { id: string; title: string; content: string; created_at: string };
@@ -103,7 +102,7 @@ export function NotesView() {
                 )}
               </div>
               <div className="answer mt-3 wrap-anywhere">
-                <Markdown remarkPlugins={[remarkGfm]}>{note.content}</Markdown>
+                <Markdown>{note.content}</Markdown>
               </div>
             </li>
           ))}

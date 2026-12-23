@@ -3,6 +3,7 @@
 import { ArrowDown, Menu, SquarePen, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import { ActivityView } from "@/features/activity/activity-view";
 import type { User } from "@/features/auth/auth-api";
 import { DocumentsView } from "@/features/documents/documents-view";
 import { useDocumentList } from "@/features/documents/use-document-list";
@@ -158,7 +159,9 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
           </button>
         </header>
 
-        {page === "notes" ? (
+        {page === "activity" ? (
+          <ActivityView />
+        ) : page === "notes" ? (
           <NotesView />
         ) : page === "documents" ? (
           <DocumentsView

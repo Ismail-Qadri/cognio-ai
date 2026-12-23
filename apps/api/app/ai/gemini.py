@@ -13,6 +13,7 @@ from app.ai.gateway import (
     ToolCall,
     ToolSpec,
     TurnEnd,
+    Usage,
 )
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ class GeminiGateway:
         self._client = client
         self._headers = {"x-goog-api-key": api_key}
         self._model = model
+        self.usage = Usage()
 
     async def generate(self, prompt: str) -> ModelReply:
         try:
@@ -116,6 +118,7 @@ class GeminiGateway:
 
     async def _events(self, body: dict) -> AsyncIterator[dict]:
         """Send a streaming request and yield each event, up to the one that completes it."""
+        self.usage.calls += 1  # Failed calls count too, because they use the limit.
         try:
             async with self._client.stream(
                 "POST", GEMINI_URL, headers=self._headers, json=body | {"stream": True}
@@ -128,14 +131,22 @@ class GeminiGateway:
                     if not line.startswith("data: {"):
                         continue
                     event = json.loads(line.removeprefix("data: "))
-                    yield event
                     if event.get("event_type") == "interaction.completed":
+                        self._count(event["interaction"].get("usage") or {})
+                        yield event
                         return
+                    yield event
         except httpx2.RequestError as error:
             raise network_error(error) from error
 
         logger.error("Gemini closed the stream before the reply was complete")
         raise ModelError("The reply was interrupted. Please try again.", 502)
+
+    def _count(self, used: dict) -> None:
+        self.usage.input_tokens += used.get("total_input_tokens") or 0
+        # Thinking isn't shown, but it uses the free limit like written text.
+        for kind in ("total_output_tokens", "total_thought_tokens"):
+            self.usage.output_tokens += used.get(kind) or 0
 
     def _body(self, model_input: str | list[dict], instructions: str = "") -> dict:
         return {

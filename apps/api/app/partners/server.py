@@ -29,13 +29,14 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.routing import Route
 
+from app.activity.record import Stopwatch
 from app.agents.calculator import calculator
 from app.agents.graph import AgentContext, AnswerReplaced, first_state, run_agent
 from app.agents.map_tools import find_places, measure_distance
 from app.agents.weather import weather_tool
 from app.ai.gateway import AgentGateway, ChatMessage, ModelError, TextDelta
 from app.ai.gemini import GeminiGateway
-from app.api.agent import today
+from app.api.agent import SAFETY, today
 from app.core.config import Settings
 
 PATH = "/api/v1/a2a"
@@ -111,8 +112,9 @@ class PlacesAgent(AgentExecutor):
         day = await state.a2a_limiter.take(CALLER)
         if day is None:
             raise InternalError("The daily limit for other agents is used up. Try tomorrow.")
+        watch = Stopwatch("a2a")
         try:
-            answer = await self._answer(question)
+            answer = await self._answer(question, watch)
         except ModelError as error:
             await state.a2a_limiter.give_back(CALLER, day)
             raise InternalError(error.message) from error
@@ -123,7 +125,7 @@ class PlacesAgent(AgentExecutor):
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
         raise UnsupportedOperationError("Answers come in one piece, so nothing can be cancelled.")
 
-    async def _answer(self, question: str) -> str:
+    async def _answer(self, question: str, watch: Stopwatch) -> str:
         state, maps, run_id = self._app.state, [], f"a2a-{uuid4()}"
         gateway = self.gateway()
         tools = [
@@ -133,16 +135,22 @@ class PlacesAgent(AgentExecutor):
             measure_distance(state.place_store, state.road_router, maps),
         ]
         messages = [ChatMessage(role="user", content=question)]
-        start = first_state(gateway, messages, INSTRUCTIONS, today("Asia/Kolkata"))
+        start = first_state(gateway, messages, f"{INSTRUCTIONS}\n{SAFETY}", today("Asia/Kolkata"))
+        context = AgentContext(gateway, tools, maps=maps)
         answer = ""
         try:
-            run = run_agent(state.agent, run_id, AgentContext(gateway, tools, maps=maps), start)
-            async for part in run:
+            async for part in run_agent(state.agent, run_id, context, start):
                 if isinstance(part, TextDelta):
                     answer += part.text
                 elif isinstance(part, AnswerReplaced):
                     answer = part.text
+            watch.outcome = "done"
+        except ModelError as error:
+            watch.failed(error.message)
+            raise
         finally:
+            record = watch.record(gateway.usage, context.tool_uses, context.check)
+            state.activity_store.save_soon(CALLER, record)
             await state.agent.checkpointer.adelete_thread(run_id)
         if not answer:
             raise ModelError("There was no answer. Please try again.", 502)

@@ -2,6 +2,16 @@ import type { NextConfig } from "next";
 
 const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
 
+// A second wall behind components/markdown.tsx: even if an unsafe image got onto the page, the
+// browser wouldn't load it. Other websites can't show ours inside a frame either.
+const CONTENT_RULES = [
+  "img-src 'self' data: blob: https://*.gstatic.com",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -15,7 +25,10 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/:path*",
-        headers: [{ key: "Referrer-Policy", value: "no-referrer-when-downgrade" }],
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer-when-downgrade" },
+          { key: "Content-Security-Policy", value: CONTENT_RULES },
+        ],
       },
     ];
   },

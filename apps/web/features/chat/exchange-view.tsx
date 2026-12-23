@@ -1,9 +1,9 @@
 import { RotateCcw } from "lucide-react";
 import { memo } from "react";
-import Markdown, { type Components } from "react-markdown";
+import type { Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
-import remarkGfm from "remark-gfm";
 
+import { Markdown } from "@/components/markdown";
 import { MapCard } from "@/features/maps/map-card";
 import { ApprovalCard } from "./approval-card";
 import { CodeBlock } from "./code-block";
@@ -14,11 +14,6 @@ import type { Exchange } from "./types";
 
 const COMPONENTS: Components = {
   pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer">
-      {children}
-    </a>
-  ),
 };
 
 const ACTION =
@@ -59,11 +54,7 @@ export const ExchangeView = memo(function ExchangeView({
         )}
         {answer && (
           <div className="answer wrap-anywhere" data-writing={status === "writing"}>
-            <Markdown
-              remarkPlugins={[remarkGfm]}
-              rehypePlugins={[rehypeHighlight]}
-              components={COMPONENTS}
-            >
+            <Markdown rehypePlugins={[rehypeHighlight]} components={COMPONENTS}>
               {answer}
             </Markdown>
           </div>
