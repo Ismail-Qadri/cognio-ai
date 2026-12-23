@@ -1,7 +1,7 @@
 # Checkpoint 05: Put Cognio AI Online
 
 **Goal:** friends can open Cognio AI from a link, for free, without Ismail's laptop.
-**Status:** in progress (code is ready; the accounts and services are being set up)
+**Status:** online (a real sign-in and chat on the live site still need confirming)
 
 ## Step 1: Choose the services
 | Part | Service | Why |
@@ -46,14 +46,29 @@
 - **New tool:** `apps/api/scripts/check_database.py` tests a hosted database without saving its address.
 - **Why the laptop still uses SQLite:** Local tests then cannot change your friends' real message counts.
 
-## Step 7: Set up the services (Ismail, to do)
+## Step 7: Set up the services (Ismail)
 1. Neon: create the database.
 2. Render: deploy the backend.
 3. Vercel: deploy the website.
 4. Google: allow the new website address.
 
-- **Backend address:**
-- **Website address:**
+- **Backend address:** https://cognio-api.onrender.com
+- **Website address:** https://cognio-woad.vercel.app
+
+## Step 8: Fix the first deployment
+| Problem | Cause | Fix |
+|---|---|---|
+| Render could not find `render.yaml` | The file had not been pushed to GitHub | Pushed it, then selected Retry |
+| The website showed `DNS_HOSTNAME_RESOLVED_PRIVATE` for `/api` calls | `API_URL` was not set when the website was built, so it used the laptop address `127.0.0.1` | Set `API_URL` in Vercel and redeployed |
+
+- **Lesson:** Next.js reads `API_URL` while building, so changing it needs a new deployment.
+
+## Step 9: Check the live site
+| Check | Result |
+|---|---|
+| Website reaches the backend | Yes |
+| Chat without signing in | Refused (401) |
+| Fake Google token | Refused (401) |
 
 ## What I did and learned (Ismail)
 
