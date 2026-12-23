@@ -362,6 +362,26 @@ def test_agent_searches_only_your_documents_and_shows_sources(client_for):
     assert "search_documents" not in other.tools_offered[0]
 
 
+def test_agent_can_read_a_whole_document_but_only_its_owners(client_for):
+    lines = "\n\n".join(f"Phase {number}: " + "details " * 60 for number in range(12))
+    reading = [call("read_document", document="PLAN.txt")]
+    gateway = ScriptedGateway(reading, "12 phases.")
+    client = client_for(gateway)
+    client.post("/api/v1/documents", files={"file": ("plan.txt", lines.encode())})
+    ask(client)
+
+    text = gateway.results[0]["result"]
+    assert [text.count(f"Phase {number}:") for number in range(12)] == [1] * 12
+    assert "plan.txt" in gateway.instructions
+
+    amy = client_for(ScriptedGateway("ok"), "amy@example.com")
+    amy.post("/api/v1/documents", files={"file": ("mine.txt", b"Amy's notes")})
+    other = ScriptedGateway(reading, "I can't find it.")
+    amy.app.dependency_overrides[get_gateway] = lambda: other
+    ask(amy)
+    assert other.results[0]["error"].endswith("The documents are: mine.txt")
+
+
 def test_agent_needs_sign_in_and_counts_one_message(client_for):
     turns = [call("calculate", expression="1 + 1")], [call("calculate", expression="2 + 2")], "4"
     assert ask(client_for(ScriptedGateway("hi"), None)).status_code == 401

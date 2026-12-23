@@ -1,10 +1,12 @@
 import type { Source } from "@/lib/chat-api";
+import { citedNumbers } from "./types";
 
 /** Lists the sources that the answer cites, so a reader can check them. */
 export function Sources({ answer, sources }: { answer: string; sources: Source[] }) {
+  const numbers = citedNumbers(answer);
   const cited = sources
     .map((source, index) => ({ ...source, number: index + 1 }))
-    .filter(({ number }) => answer.includes(`[${number}]`));
+    .filter(({ number }) => numbers.has(number));
 
   if (cited.length === 0) {
     return answer && <p className="mt-4 text-soft">This answer doesn&apos;t cite your documents.</p>;

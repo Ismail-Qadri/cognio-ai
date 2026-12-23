@@ -34,7 +34,7 @@ export function DocumentsView({
       <div className="mx-auto w-full max-w-3xl px-5 py-10 sm:px-8">
         <h1 className="font-display text-4xl font-extrabold">Documents</h1>
         <p className="mt-3 max-w-xl text-soft">
-          Add a document, then ask about it. Answers show which page they came from.
+          Add a document, then ask about it. Answers show where they came from.
         </p>
 
         <div
@@ -49,7 +49,7 @@ export function DocumentsView({
           <input
             ref={picker}
             type="file"
-            accept=".pdf,.txt,.md"
+            accept=".pdf,.docx,.txt,.md"
             className="hidden"
             onChange={(event) => {
               addFirst(event.target.files);
@@ -71,7 +71,7 @@ export function DocumentsView({
             ) : isFull ? (
               `You have ${MAX_DOCUMENTS} documents, which is the limit. Delete one to add another.`
             ) : (
-              "PDF, TXT or MD, up to 4 MB and about 25 full pages. Adding one uses one message."
+              "PDF, Word (.docx), TXT or MD, up to 4 MB and about 25 full pages. Adding one uses one message."
             )}
           </p>
         </div>

@@ -1,5 +1,5 @@
-import { streamChat, type ChatMessage, type Mode, type Step } from "@/lib/chat-api";
-import type { Chat, Exchange } from "./types";
+import { streamChat, type ChatMessage, type Mode, type Source, type Step } from "@/lib/chat-api";
+import { citedNumbers, type Chat, type Exchange } from "./types";
 
 /**
  * Holds every chat outside React, so a reply keeps arriving while the reader opens another chat.
@@ -161,7 +161,10 @@ async function receive(chatId: string, exchange: Exchange, messages: ChatMessage
       },
       controller.signal,
     );
-    update(() => ({ status: truncated ? "cut-off" : "done" }));
+    update((one) => ({
+      status: truncated ? "cut-off" : "done",
+      sources: withoutUnusedText(one),
+    }));
   } catch (error) {
     if (controller.signal.aborted) {
       update(() => ({ status: "stopped" }));
@@ -187,9 +190,16 @@ function toMessages(exchanges: Exchange[], question: string): ChatMessage[] {
   return [...history, { role: "user", content: question }];
 }
 
+/** An agent can read a whole document. Keep only the text it cited, to save browser storage. */
+function withoutUnusedText({ answer, sources }: Exchange): Source[] | undefined {
+  return sources?.map((source, index) =>
+    citedNumbers(answer).has(index + 1) ? source : { ...source, text: "" },
+  );
+}
+
 /** Every question gets its own sources, so old numbers like [1] would point to the wrong text. */
 function withoutCitations({ answer, sources }: Exchange): string {
-  return sources ? answer.replace(/ ?\[\d+\]/g, "") : answer;
+  return sources ? answer.replace(/ ?\[\d+(?:, ?\d+)*\]/g, "") : answer;
 }
 
 /** A step arrives twice: when it starts, and again when it finishes. */

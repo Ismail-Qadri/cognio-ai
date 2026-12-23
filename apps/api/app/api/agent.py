@@ -1,3 +1,4 @@
+import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from typing import Annotated
@@ -6,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from app.agents.calculator import calculator
-from app.agents.document_search import document_search
+from app.agents.document_search import document_reader, document_search
 from app.agents.loop import Step, run_agent
 from app.agents.weather import weather_tool
 from app.ai.gateway import AgentGateway, ModelError, StreamEnd
@@ -28,8 +29,10 @@ INSTRUCTIONS = (
     "ready, give a clear final answer."
 )
 DOCUMENT_INSTRUCTIONS = (
-    "The user has uploaded documents. Search them when the question could be about their "
-    "contents. After each fact from a document, add the number of its excerpt, like [1]."
+    "The user has uploaded documents. Use them when the question could be about their contents. "
+    "To find a fact, use search_documents. If the answer depends on everything in a document, "
+    "such as how many, how long in total, every item, a summary, or the first or last one, use "
+    "read_document instead, because search returns only a few parts. After each fact from a document, add the number of its excerpt, like [1]."
 )
 
 
@@ -48,9 +51,12 @@ async def agent_stream(
     sources: list[FoundChunk] = []
     tools = [calculator, weather_tool(request.app.state.http_client)]
     instructions = f"{INSTRUCTIONS}\nToday is {datetime.now(UTC):%A, %d %B %Y} (UTC)."
-    if await store.count(user.email):
+    documents = await store.all_for(user.email)
+    if documents:
         tools.append(document_search(user.email, store, embedder, sources))
-        instructions += f"\n{DOCUMENT_INSTRUCTIONS}"
+        tools.append(document_reader(user.email, store, documents, sources))
+        names = "\n".join(f"- {json.dumps(one.name, ensure_ascii=False)}" for one in documents)
+        instructions += f"\n{DOCUMENT_INSTRUCTIONS} Their names are:\n{names}"
 
     async def events() -> AsyncIterator[str]:
         sent_sources = 0

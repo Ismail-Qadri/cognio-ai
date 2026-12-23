@@ -1,5 +1,9 @@
 import re
+from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 from zlib import crc32
+
+from docx import Document
 
 from app.ai.embeddings import EMBEDDING_DIMENSIONS
 
@@ -47,3 +51,26 @@ def make_pdf(*pages: str) -> bytes:
     pdf += f"xref\n0 {size}\n0000000000 65535 f \n{table}"
     pdf += f"trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{pdf.index('xref')}\n%%EOF"
     return pdf.encode("latin-1")
+
+
+def make_word(*blocks: str | list[list[str]]) -> bytes:
+    """Build a real Word file. Text becomes a paragraph, and a list of rows becomes a table."""
+    document = Document()
+    for block in blocks:
+        if isinstance(block, str):
+            document.add_paragraph(block)
+            continue
+        table = document.add_table(rows=len(block), cols=len(block[0]))
+        for row, values in zip(table.rows, block, strict=True):
+            for cell, value in zip(row.cells, values, strict=True):
+                cell.text = value
+    file = BytesIO()
+    document.save(file)
+    return file.getvalue()
+
+
+def make_zip(name: str, size: int) -> bytes:
+    file = BytesIO()
+    with ZipFile(file, "w", ZIP_DEFLATED) as archive:
+        archive.writestr(name, b"0" * size)
+    return file.getvalue()

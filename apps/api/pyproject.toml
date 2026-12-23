@@ -12,6 +12,7 @@ dependencies = [
     "pydantic-settings",
     "pyjwt[crypto]",
     "pypdf",
+    "python-docx",
     "python-multipart",
     "sqlalchemy[asyncio]",
     "uvicorn[standard]",

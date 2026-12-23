@@ -118,6 +118,19 @@ class DocumentStore:
             )
         return result.rowcount > 0
 
+    async def read(self, email: str, document_id: UUID) -> list[FoundChunk]:
+        """Get every piece of one document, in order."""
+        chunk = document_chunks.c
+        query = (
+            select(documents.c.name.label("document"), chunk.page, chunk.text)
+            .join(documents, documents.c.id == chunk.document_id)
+            .where(documents.c.id == document_id, documents.c.email == email)
+            .order_by(chunk.position)
+        )
+        async with self._engine.connect() as connection:
+            rows = (await connection.execute(query)).mappings()
+            return [FoundChunk.model_validate(dict(row)) for row in rows]
+
     async def search(
         self, email: str, vector: list[float], question: str, limit: int
     ) -> list[FoundChunk]:

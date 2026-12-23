@@ -8,8 +8,14 @@ from app.ai.embeddings import EMBEDDING_DIMENSIONS, GeminiEmbedder
 from app.ai.gateway import ModelError
 from app.api.chat import get_gateway
 from app.documents.dependencies import get_embedder
-from app.documents.reader import CHUNK_LENGTH, UnreadableDocument, read_document, split_text
-from tests.fakes import FakeEmbedder, make_pdf
+from app.documents.reader import (
+    CHUNK_LENGTH,
+    UnreadableDocument,
+    join_pieces,
+    read_document,
+    split_text,
+)
+from tests.fakes import FakeEmbedder, make_pdf, make_word, make_zip
 from tests.test_chat import FakeGateway
 
 HANDBOOK = make_pdf("Staff get 24 days of paid leave.", "The office opens at nine.")
@@ -32,6 +38,9 @@ def test_reads_a_pdf_and_remembers_pages():
     [
         ("photo.png", b"x", "Use a PDF"),
         ("broken.pdf", b"not a pdf", "damaged"),
+        ("broken.docx", b"not a word file", "damaged"),
+        ("fake.docx", make_zip("notes.txt", 10), "damaged"),
+        ("bomb.docx", make_zip("word/document.xml", 60_000_000), "too large"),
         ("scan.pdf", make_pdf(""), "Scanned"),
         ("old.txt", "caf\xe9".encode("latin-1"), "UTF-8"),
         ("empty.txt", b"  \n ", "No text"),
@@ -41,6 +50,24 @@ def test_reads_a_pdf_and_remembers_pages():
 def test_explains_why_a_file_cannot_be_used(name, content, message):
     with pytest.raises(UnreadableDocument, match=message):
         read_document(name, content)
+
+
+def test_reads_word_text_and_tables_in_order():
+    chunks = read_document(
+        "spec.docx", make_word("Before", [["Phase", "Weeks"], ["0", "3"]], "After")
+    )
+
+    assert chunks[0].page is None
+    assert chunks[0].text.split("\n") == ["Before", "Phase | Weeks", "0 | 3", "After"]
+
+
+def test_joining_pieces_gives_back_the_original_text():
+    text = " ".join(f"word{number}" for number in range(1000))
+    pieces = split_text(text)
+
+    assert len(pieces) > 2
+    assert " ".join(join_pieces(pieces)) == text
+    assert join_pieces(["ends with a", "a new page"]) == ["ends with a", "a new page"]
 
 
 def test_long_text_is_split_with_overlap_and_nothing_is_lost():

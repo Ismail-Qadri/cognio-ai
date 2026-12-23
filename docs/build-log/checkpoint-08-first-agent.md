@@ -1,7 +1,7 @@
 # Checkpoint 08: First AI Agent, Written by Hand
 
 **Goal:** an assistant that chooses tools, uses them, checks the results and then answers.
-**Status:** built and tested by Claude (needs pushing to go live)
+**Status:** built and tested by Claude and pushed
 
 ## Step 1: Learn the real format
 - **What:** Tested tool calling with Gemini before writing the loop.
@@ -63,7 +63,20 @@ The weather service was slow during a question about three cities.
 - **Check:** Claude broke one city's weather on purpose and asked again, twice. Both times the agent said that it could not work out the average of all three.
 - **Lesson:** Agents often look fine until a tool fails, so test failures on purpose. Instructions lower the risk of invented values but do not guarantee it.
 
+## Step 7: Fix counting and add Word files
+| Problem | Cause | Fix |
+|---|---|---|
+| The agent said that the 11-phase roadmap has 9 phases | Search returned only part of the document | Search results now say that they are only the closest parts, and a new `read_document` tool reads everything in order |
+| Word files could not be added | Only PDF, TXT and MD were supported | Added DOCX, including tables. Damaged files and very large ZIP contents are refused |
+| Sources written as [1, 2] were not shown | The website only looked for [1] | It now reads both styles |
+
+- **Check with the PDF that failed:** the roadmap question was right 3 out of 3 times. Counts of portfolio projects (9) and security requirements (16) were also right. 119 backend tests passed.
+- **A false success:** The first retest used a Word file and passed, but the agent had not used the new tool. The text had only been split differently. Repeating the exact failing case showed that more work was needed.
+- **Lesson:** Retest the exact case that failed, and check how the answer was reached, not only the answer.
+
 ## Known limits
+- Word files have no fixed pages, so their sources show only the document name.
+- Documents mode still searches only. Use Agent mode to count, list everything or summarise.
 - One question can make several AI calls, so agent mode uses the shared free quota faster. It counts as one message.
 - Text inside a document could still try to mislead the agent. Read-only tools limit the harm.
 - Follow-up questions include earlier answers, but not the earlier tool results.

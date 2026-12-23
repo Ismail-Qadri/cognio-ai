@@ -58,7 +58,8 @@ Coding assistants, research, customer support, data analysis and IT operations.
 6. **How do you secure an agent?** Least privilege, checks in code, identity from the session, and approval before important actions.
 7. **How do you evaluate an agent?** Check the final answer, the chosen tools, their inputs, the number of steps, time and cost.
 8. **Tell me about an agent bug you found.** When a tool failed, the model filled the gap with a guess and calculated with it. We allowed one retry, told it to report missing data, and tested by breaking the tool on purpose.
-9. **When do you need a framework?** When you need saved state, branching, approvals or recovery that would be hard to maintain by hand.
+9. **Why is search weak at "how many" questions?** It returns only the closest pieces, so items can be missing. Read the whole document when it fits, or use structured data.
+10. **When do you need a framework?** When you need saved state, branching, approvals or recovery that would be hard to maintain by hand.
 
 ## 10. Key takeaways
 - An agent is a loop with a model, tools and limits.

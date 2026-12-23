@@ -23,3 +23,9 @@ export function chatTitle(chat: Chat): string {
 export function isWriting(chat: Chat | undefined): boolean {
   return chat?.exchanges.at(-1)?.status === "writing";
 }
+
+/** Finds the sources an answer cites, written as [1] or [1, 2]. */
+export function citedNumbers(answer: string): Set<number> {
+  const groups = answer.matchAll(/\[(\d+(?:, ?\d+)*)\]/g);
+  return new Set([...groups].flatMap(([, numbers]) => numbers.split(",").map(Number)));
+}
