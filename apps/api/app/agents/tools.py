@@ -18,6 +18,9 @@ class Tool[Input: BaseModel]:
     run: Callable[[Input], Awaitable[str]]
     label: Callable[[Input], str]  # What people see while the tool is running.
     show: Callable[[str], str] = str  # Turns the result into something people can read.
+    # Set this for every tool that changes something. The agent then stops, shows people this
+    # preview, and runs the tool only if they approve.
+    preview: Callable[[Input], str] | None = None
 
     def spec(self) -> ToolSpec:
         schema = self.input.model_json_schema()

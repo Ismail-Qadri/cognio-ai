@@ -6,11 +6,12 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { User } from "@/features/auth/auth-api";
 import { DocumentsView } from "@/features/documents/documents-view";
 import { useDocumentList } from "@/features/documents/use-document-list";
+import { NotesView } from "@/features/notes/notes-view";
 import type { Mode } from "@/lib/chat-api";
 import * as store from "./chat-store";
 import { Composer } from "./composer";
 import { ExchangeView } from "./exchange-view";
-import { Sidebar } from "./sidebar";
+import { Sidebar, type Page } from "./sidebar";
 import { Starters } from "./starters";
 import { isWriting } from "./types";
 
@@ -18,7 +19,7 @@ const COLUMN = "mx-auto w-full max-w-3xl px-5 sm:px-8";
 const MODE_HINTS: Record<Mode, string> = {
   chat: "",
   documents: "Answers come from your documents.",
-  agent: "The agent can calculate, check the weather and search your documents.",
+  agent: "The agent can use your documents and notes, calculate and check the weather.",
 };
 const ICON_BUTTON = "rounded-lg p-2.5 hover:bg-tint";
 
@@ -27,7 +28,7 @@ type Props = { user: User; onRefreshUser: () => void; onSignOut: () => void };
 export function Chat({ user, onRefreshUser, onSignOut }: Props) {
   const chats = useSyncExternalStore(store.subscribe, store.getChats, store.getServerChats);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [isShowingDocuments, setIsShowingDocuments] = useState(false);
+  const [page, setPage] = useState<Page>("chat");
   const [chosenMode, setChosenMode] = useState<Mode>("chat");
   const documents = useDocumentList(onRefreshUser);
   const [undoDelete, setUndoDelete] = useState<(() => void) | null>(null);
@@ -62,7 +63,7 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
   }
 
   function open(id: string | null) {
-    setIsShowingDocuments(false);
+    setPage("chat");
     setActiveId(id);
     setIsAtEnd(true);
     drawer.current?.close();
@@ -79,19 +80,19 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
     drawer.current?.close();
   }
 
-  function openDocuments() {
-    setIsShowingDocuments(true);
+  function openPage(next: Page) {
+    setPage(next);
     drawer.current?.close();
   }
 
   const sidebar = (
     <Sidebar
       chats={chats}
-      activeId={isShowingDocuments ? null : (chat?.id ?? null)}
+      activeId={page === "chat" ? (chat?.id ?? null) : null}
       user={user}
       documentCount={documentCount}
-      isShowingDocuments={isShowingDocuments}
-      onOpenDocuments={openDocuments}
+      page={page}
+      onOpenPage={openPage}
       onOpen={open}
       onDelete={deleteChat}
       onSignOut={onSignOut}
@@ -157,7 +158,9 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
           </button>
         </header>
 
-        {isShowingDocuments ? (
+        {page === "notes" ? (
+          <NotesView />
+        ) : page === "documents" ? (
           <DocumentsView
             documents={documents}
             onAsk={() => {
@@ -177,6 +180,9 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
                   <ExchangeView
                     key={exchange.id}
                     exchange={exchange}
+                    onDecide={
+                      writing ? undefined : (approved) => store.decide(chat.id, exchange, approved)
+                    }
                     onAskAgain={
                       index === chat.exchanges.length - 1
                         ? () => store.askAgain(chat.id)

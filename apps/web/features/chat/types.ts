@@ -1,14 +1,15 @@
-import type { Mode, Source, Step } from "@/lib/chat-api";
+import type { Approval, Mode, Source, Step } from "@/lib/chat-api";
 
 export type Exchange = {
   id: string;
   question: string;
   answer: string;
-  status: "writing" | "done" | "stopped" | "cut-off" | "failed";
+  status: "writing" | "done" | "stopped" | "cut-off" | "failed" | "waiting";
   error?: string;
   mode?: Mode;
   steps?: Step[];
   sources?: Source[];
+  approval?: Approval; // Set while the status is "waiting".
 };
 
 export type Chat = {
@@ -21,7 +22,7 @@ export function chatTitle(chat: Chat): string {
 }
 
 export function isWriting(chat: Chat | undefined): boolean {
-  return chat?.exchanges.at(-1)?.status === "writing";
+  return chat?.exchanges.some((one) => one.status === "writing") ?? false;
 }
 
 /** Finds the sources an answer cites, written as [1] or [1, 2]. */

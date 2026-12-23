@@ -1,4 +1,12 @@
-import { streamChat, type ChatMessage, type Mode, type Source, type Step } from "@/lib/chat-api";
+import {
+  streamChat,
+  streamDecision,
+  type ChatMessage,
+  type Mode,
+  type Outcome,
+  type Source,
+  type Step,
+} from "@/lib/chat-api";
 import { citedNumbers, type Chat, type Exchange } from "./types";
 
 /**
@@ -92,6 +100,17 @@ export function askAgain(chatId: string) {
   }
 }
 
+/** Answers an agent that is waiting for approval. This also works after a refresh. */
+export function decide(chatId: string, exchange: Exchange, approved: boolean) {
+  if (!exchange.approval) return;
+  const { runId } = exchange.approval;
+  change(chatId, exchange.id, () => ({ status: "writing", approval: undefined }));
+  save();
+  void receive(chatId, exchange.id, (listeners, signal) =>
+    streamDecision({ runId, approved }, listeners, signal),
+  );
+}
+
 export function stop(chatId: string) {
   requests.get(chatId)?.abort();
 }
@@ -129,31 +148,46 @@ function send(
   const others = getChats().filter((one) => one.id !== chatId);
   set([{ id: chatId, exchanges: [...previous, exchange] }, ...others]);
   save();
-  void receive(chatId, exchange, toMessages(previous, question));
+  const messages = toMessages(previous, question);
+  void receive(chatId, exchange.id, (listeners, signal) =>
+    streamChat({ messages, mode }, listeners, signal),
+  );
   return chatId;
 }
 
-async function receive(chatId: string, exchange: Exchange, messages: ChatMessage[]) {
+function change(
+  chatId: string,
+  exchangeId: string,
+  getChanges: (exchange: Exchange) => Partial<Exchange>,
+) {
+  set(
+    getChats().map((chat) =>
+      chat.id !== chatId
+        ? chat
+        : {
+            ...chat,
+            exchanges: chat.exchanges.map((one) =>
+              one.id === exchangeId ? { ...one, ...getChanges(one) } : one,
+            ),
+          },
+    ),
+  );
+}
+
+type Request = (
+  listeners: Parameters<typeof streamChat>[1],
+  signal: AbortSignal,
+) => Promise<Outcome>;
+
+/** Runs a request and adds everything that arrives to one exchange. */
+async function receive(chatId: string, exchangeId: string, request: Request) {
   const controller = new AbortController();
   requests.set(chatId, controller);
-
-  const update = (change: (exchange: Exchange) => Partial<Exchange>) =>
-    set(
-      getChats().map((chat) =>
-        chat.id !== chatId
-          ? chat
-          : {
-              ...chat,
-              exchanges: chat.exchanges.map((one) =>
-                one.id === exchange.id ? { ...one, ...change(one) } : one,
-              ),
-            },
-      ),
-    );
+  const update = (getChanges: (exchange: Exchange) => Partial<Exchange>) =>
+    change(chatId, exchangeId, getChanges);
 
   try {
-    const { truncated } = await streamChat(
-      { messages, mode: exchange.mode ?? "chat" },
+    const outcome = await request(
       {
         onText: (text) => update((one) => ({ answer: one.answer + text })),
         onSources: (sources) => update(() => ({ sources })),
@@ -161,10 +195,10 @@ async function receive(chatId: string, exchange: Exchange, messages: ChatMessage
       },
       controller.signal,
     );
-    update((one) => ({
-      status: truncated ? "cut-off" : "done",
-      sources: withoutUnusedText(one),
-    }));
+    // A paused agent may still cite any source, so keep all of them until it finishes.
+    update((one) =>
+      outcome.status === "waiting" ? outcome : { ...outcome, sources: withoutUnusedText(one) },
+    );
   } catch (error) {
     if (controller.signal.aborted) {
       update(() => ({ status: "stopped" }));

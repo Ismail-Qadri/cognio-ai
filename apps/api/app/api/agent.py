@@ -1,21 +1,33 @@
 import json
 from collections.abc import AsyncIterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
 
 from app.agents.calculator import calculator
 from app.agents.document_search import document_reader, document_search
-from app.agents.loop import Step, run_agent
+from app.agents.graph import (
+    AgentContext,
+    AgentState,
+    ApprovalNeeded,
+    Step,
+    first_state,
+    run_agent,
+)
+from app.agents.note_tools import read_notes, save_note
+from app.agents.runs import RunStore
 from app.agents.weather import weather_tool
 from app.ai.gateway import AgentGateway, ModelError, StreamEnd
 from app.api.chat import get_gateway
 from app.api.conversation import STREAM_HEADERS, Conversation, sse
+from app.api.notes import Notes
 from app.auth.dependencies import CurrentUser
 from app.documents.dependencies import CurrentEmbedder, Store
-from app.documents.store import FoundChunk
+from app.documents.store import Document, FoundChunk
 from app.usage.dependencies import Limiter, use_message
 
 router = APIRouter(prefix="/agent", tags=["agent"])
@@ -36,43 +48,123 @@ DOCUMENT_INSTRUCTIONS = (
 )
 
 
-@router.post("/stream")
-async def agent_stream(
-    body: Conversation,
-    request: Request,
-    user: CurrentUser,
-    limiter: Limiter,
-    store: Store,
-    embedder: CurrentEmbedder,
-    gateway: Annotated[AgentGateway, Depends(get_gateway)],
-) -> StreamingResponse:
-    day = await use_message(user, limiter)
+class AgentServices:
+    """Collects what an agent needs, for both starting and continuing a run."""
 
-    sources: list[FoundChunk] = []
-    tools = [calculator, weather_tool(request.app.state.http_client)]
+    def __init__(
+        self,
+        request: Request,
+        user: CurrentUser,
+        limiter: Limiter,
+        documents: Store,
+        notes: Notes,
+        embedder: CurrentEmbedder,
+        gateway: Annotated[AgentGateway, Depends(get_gateway)],
+    ) -> None:
+        self.email = user.email
+        self.user = user
+        self.limiter = limiter
+        self.documents = documents
+        self.gateway = gateway
+        self.agent = request.app.state.agent
+        self.runs: RunStore = request.app.state.run_store
+        self._notes = notes
+        self._embedder = embedder
+        self._http_client = request.app.state.http_client
+
+    def context(
+        self, run_id: UUID, available: list[Document], sources: list[FoundChunk]
+    ) -> AgentContext:
+        tools = [
+            calculator,
+            weather_tool(self._http_client),
+            read_notes(self.email, self._notes),
+            save_note(self.email, self._notes, run_id),
+        ]
+        if available:
+            search = (self.email, self.documents)
+            tools.append(document_search(*search, self._embedder, sources))
+            tools.append(document_reader(*search, available, sources))
+        return AgentContext(self.gateway, tools, sources)
+
+    async def forget(self, run_id: UUID) -> None:
+        await self.agent.checkpointer.adelete_thread(str(run_id))
+        await self.runs.finish(run_id)
+
+
+Services = Annotated[AgentServices, Depends()]
+
+
+class Decision(BaseModel):
+    approved: bool
+
+
+@router.post("/stream")
+async def start_run(body: Conversation, services: Services) -> StreamingResponse:
+    day = await use_message(services.user, services.limiter)
+    for old_run in await services.runs.expired(services.email):
+        await services.forget(old_run)
+
+    available = await services.documents.all_for(services.email)
     instructions = f"{INSTRUCTIONS}\nToday is {datetime.now(UTC):%A, %d %B %Y} (UTC)."
-    documents = await store.all_for(user.email)
-    if documents:
-        tools.append(document_search(user.email, store, embedder, sources))
-        tools.append(document_reader(user.email, store, documents, sources))
-        names = "\n".join(f"- {json.dumps(one.name, ensure_ascii=False)}" for one in documents)
+    if available:
+        names = "\n".join(f"- {json.dumps(one.name, ensure_ascii=False)}" for one in available)
         instructions += f"\n{DOCUMENT_INSTRUCTIONS} Their names are:\n{names}"
 
-    async def events() -> AsyncIterator[str]:
-        sent_sources = 0
-        try:
-            async for part in run_agent(gateway, body.messages, tools, instructions):
-                if len(sources) > sent_sources:
-                    sent_sources = len(sources)
-                    yield sse("sources", {"sources": [one.model_dump() for one in sources]})
-                if isinstance(part, Step):
-                    yield sse("step", part.model_dump())
-                elif isinstance(part, StreamEnd):
-                    yield sse("done", {"truncated": part.truncated})
-                else:
-                    yield sse("delta", {"text": part.text})
-        except ModelError as error:
-            await limiter.give_back(user.email, day)
-            yield sse("error", {"message": error.message})
+    run_id = await services.runs.start(services.email)
+    context = services.context(run_id, available, [])
+    state = first_state(services.gateway, body.messages, instructions)
+    return _stream(_events(services, run_id, context, start=state, day=day))
 
-    return StreamingResponse(events(), media_type="text/event-stream", headers=STREAM_HEADERS)
+
+@router.post("/runs/{run_id}/decision")
+async def continue_run(run_id: UUID, body: Decision, services: Services) -> StreamingResponse:
+    """Continue a paused run. This is part of the same message, so it isn't counted again."""
+    if not await services.runs.claim(run_id, services.email):
+        raise HTTPException(409, "This request was already answered, or it has expired.")
+
+    saved = await services.agent.aget_state({"configurable": {"thread_id": str(run_id)}})
+    sources = [FoundChunk.model_validate(one) for one in saved.values["sources"]]
+    available = await services.documents.all_for(services.email)
+    context = services.context(run_id, available, sources)
+    return _stream(_events(services, run_id, context, approved=body.approved))
+
+
+def _stream(events: AsyncIterator[str]) -> StreamingResponse:
+    return StreamingResponse(events, media_type="text/event-stream", headers=STREAM_HEADERS)
+
+
+async def _events(
+    services: AgentServices,
+    run_id: UUID,
+    context: AgentContext,
+    start: AgentState | None = None,
+    approved: bool = False,
+    day: date | None = None,
+) -> AsyncIterator[str]:
+    sent_sources = len(context.sources)
+    is_paused = False
+    try:
+        async for part in run_agent(services.agent, str(run_id), context, start, approved):
+            if len(context.sources) > sent_sources:
+                sent_sources = len(context.sources)
+                found = [source.model_dump() for source in context.sources]
+                yield sse("sources", {"sources": found})
+            if isinstance(part, ApprovalNeeded):
+                # Save the pause before showing it, so an answer can never arrive too early.
+                await services.runs.pause(run_id)
+                is_paused = True
+                yield sse("approval", {"run_id": str(run_id), **part.model_dump()})
+            elif isinstance(part, Step):
+                yield sse("step", part.model_dump())
+            elif isinstance(part, StreamEnd):
+                yield sse("done", {"truncated": part.truncated})
+            else:
+                yield sse("delta", {"text": part.text})
+    except ModelError as error:
+        if day:
+            await services.limiter.give_back(services.email, day)
+        yield sse("error", {"message": error.message})
+    finally:
+        if not is_paused:
+            await services.forget(run_id)

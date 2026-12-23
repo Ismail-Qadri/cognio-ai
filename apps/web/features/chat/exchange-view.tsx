@@ -4,6 +4,7 @@ import Markdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 
+import { ApprovalCard } from "./approval-card";
 import { CodeBlock } from "./code-block";
 import { CopyButton } from "./copy-button";
 import { Sources } from "./sources";
@@ -22,9 +23,17 @@ const COMPONENTS: Components = {
 const ACTION =
   "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-soft hover:bg-tint hover:text-ink";
 
-type Props = { exchange: Exchange; onAskAgain?: () => void };
+type Props = {
+  exchange: Exchange;
+  onAskAgain?: () => void;
+  onDecide?: (approved: boolean) => void; // Left out while another reply is being written.
+};
 
-export const ExchangeView = memo(function ExchangeView({ exchange, onAskAgain }: Props) {
+export const ExchangeView = memo(function ExchangeView({
+  exchange,
+  onAskAgain,
+  onDecide,
+}: Props) {
   const { question, answer, status, error } = exchange;
   const isShort = question.length <= 120;
 
@@ -58,7 +67,10 @@ export const ExchangeView = memo(function ExchangeView({ exchange, onAskAgain }:
             </Markdown>
           </div>
         )}
-        {status !== "writing" && exchange.sources && (
+        {status === "waiting" && exchange.approval && (
+          <ApprovalCard approval={exchange.approval} onDecide={onDecide} />
+        )}
+        {status !== "writing" && status !== "waiting" && exchange.sources && (
           <Sources answer={answer} sources={exchange.sources} />
         )}
         {status === "stopped" && <p className="mt-4 text-soft">You stopped this answer.</p>}
@@ -74,7 +86,7 @@ export const ExchangeView = memo(function ExchangeView({ exchange, onAskAgain }:
         )}
       </div>
 
-      {status !== "writing" && (
+      {status !== "writing" && status !== "waiting" && (
         <div className="mt-4 -ml-2.5 flex flex-wrap gap-1">
           {answer && <CopyButton label="Copy answer" getText={() => answer} className={ACTION} />}
           {onAskAgain && (

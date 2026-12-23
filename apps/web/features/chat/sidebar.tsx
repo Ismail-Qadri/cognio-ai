@@ -1,16 +1,19 @@
-import { FileText, LogOut, SquarePen, Trash2 } from "lucide-react";
+import { FileText, LogOut, NotebookPen, SquarePen, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 
 import type { User } from "@/features/auth/auth-api";
 import { ThemeToggle } from "./theme-toggle";
 import { chatTitle, isWriting, type Chat } from "./types";
+
+export type Page = "chat" | "documents" | "notes";
 
 type Props = {
   chats: Chat[];
   activeId: string | null;
   user: User;
   documentCount: number;
-  isShowingDocuments: boolean;
-  onOpenDocuments: () => void;
+  page: Page;
+  onOpenPage: (page: Page) => void;
   onOpen: (id: string | null) => void;
   onDelete: (id: string) => void;
   onSignOut: () => void;
@@ -23,8 +26,8 @@ export function Sidebar({
   activeId,
   user,
   documentCount,
-  isShowingDocuments,
-  onOpenDocuments,
+  page,
+  onOpenPage,
   onOpen,
   onDelete,
   onSignOut,
@@ -44,16 +47,15 @@ export function Sidebar({
         <SquarePen size={18} aria-hidden />
         New chat
       </button>
-      <button
-        type="button"
-        onClick={onOpenDocuments}
-        aria-current={isShowingDocuments ? "page" : undefined}
-        className={`${ROW} mt-1 ${isShowingDocuments ? "bg-tint" : ""}`}
-      >
+      <PageButton page="documents" current={page} onOpen={onOpenPage}>
         <FileText size={18} aria-hidden />
         Documents
         {documentCount > 0 && <span className="ml-auto text-soft">{documentCount}</span>}
-      </button>
+      </PageButton>
+      <PageButton page="notes" current={page} onOpen={onOpenPage}>
+        <NotebookPen size={18} aria-hidden />
+        Notes
+      </PageButton>
 
       <nav aria-label="Your chats" className="mt-4 min-h-0 flex-1 border-t border-line pt-4 overflow-y-auto">
         {chats.length === 0 ? (
@@ -113,5 +115,29 @@ export function Sidebar({
         </div>
       </div>
     </div>
+  );
+}
+
+function PageButton({
+  page,
+  current,
+  onOpen,
+  children,
+}: {
+  page: Page;
+  current: Page;
+  onOpen: (page: Page) => void;
+  children: ReactNode;
+}) {
+  const isCurrent = page === current;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(page)}
+      aria-current={isCurrent ? "page" : undefined}
+      className={`${ROW} mt-1 ${isCurrent ? "bg-tint" : ""}`}
+    >
+      {children}
+    </button>
   );
 }

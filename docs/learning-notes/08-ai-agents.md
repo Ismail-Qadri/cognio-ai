@@ -36,7 +36,7 @@
                result <- check input <- run tool
 
 ## 6. Practical examples
-- `apps/api/app/agents/loop.py`: the whole loop.
+- `apps/api/app/agents/loop.py` in commit `06c3784`: the whole loop. Checkpoint 09 replaced it with `graph.py`.
 - `apps/api/app/agents/tools.py`: what a tool is.
 - `apps/api/tests/test_agent.py`: agents that loop forever, crash or misuse tools.
 

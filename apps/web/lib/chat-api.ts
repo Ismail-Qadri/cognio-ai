@@ -16,6 +16,9 @@ export type Step = {
 /** "chat" answers directly, "documents" searches them first, and "agent" chooses its own tools. */
 export type Mode = "chat" | "documents" | "agent";
 
+/** What the agent wants to do. It has paused and is waiting for a decision. */
+export type Approval = { runId: string; actions: { label: string; preview: string }[] };
+
 type Question = { messages: ChatMessage[]; mode: Mode };
 type Listeners = {
   onText: (text: string) => void;
@@ -23,18 +26,37 @@ type Listeners = {
   onStep: (step: Step) => void;
 };
 
+/** How a reply ended. An agent that needs approval ends with "waiting". */
+export type Outcome = { status: "done" | "cut-off" } | { status: "waiting"; approval: Approval };
+
 /**
  * Sends the conversation, then reports sources, steps and each piece of the reply as they arrive.
- * Resolves when the reply is complete, and throws an ApiError with a readable message if it fails.
+ * Throws an ApiError with a readable message if it fails.
  */
 export async function streamChat(
   { messages, mode }: Question,
-  { onText, onSources, onStep }: Listeners,
+  listeners: Listeners,
   signal: AbortSignal,
-): Promise<{ truncated: boolean }> {
+): Promise<Outcome> {
   const response = await (mode === "agent"
     ? postJson("/agent/stream", { messages }, signal)
     : postJson("/chat/stream", { messages, use_documents: mode === "documents" }, signal));
+  return readReply(response, listeners);
+}
+
+/** Answers a paused agent, which then continues where it stopped. */
+export async function streamDecision(
+  { runId, approved }: { runId: string; approved: boolean },
+  listeners: Listeners,
+  signal: AbortSignal,
+): Promise<Outcome> {
+  return readReply(await postJson(`/agent/runs/${runId}/decision`, { approved }, signal), listeners);
+}
+
+async function readReply(
+  response: Response,
+  { onText, onSources, onStep }: Listeners,
+): Promise<Outcome> {
   if (!response.body) throw new ApiError("The reply was empty. Try again.");
 
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -58,7 +80,10 @@ export async function streamChat(
       if (name === "step") onStep(data);
       if (name === "delta") onText(data.text);
       if (name === "error") throw new ApiError(data.message);
-      if (name === "done") return { truncated: data.truncated };
+      if (name === "approval") {
+        return { status: "waiting", approval: { runId: data.run_id, actions: data.actions } };
+      }
+      if (name === "done") return { status: data.truncated ? "cut-off" : "done" };
     }
   }
 }

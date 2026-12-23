@@ -3,11 +3,12 @@ import json
 
 import httpx2
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
-from app.agents import loop
+from app.agents import graph
 from app.agents.calculator import calculate, calculator
-from app.agents.loop import Step, run_agent
+from app.agents.graph import AgentContext, Step, build_agent, first_state, run_agent
 from app.agents.tools import Tool, ToolError
 from app.agents.weather import WeatherInput, weather_tool
 from app.ai.gateway import ChatMessage, ModelError, StreamEnd, TextDelta, ToolCall, TurnEnd
@@ -53,12 +54,15 @@ class ScriptedGateway:
 
 def run(gateway, tools=(calculator,)) -> list:
     async def collect():
-        return [part async for part in run_agent(gateway, QUESTION, list(tools), "")]
+        agent = build_agent(InMemorySaver())
+        context = AgentContext(gateway, list(tools))
+        start = first_state(gateway, QUESTION, "")
+        return [part async for part in run_agent(agent, "run", context, start)]
 
     return asyncio.run(collect())
 
 
-# The loop
+# The graph
 
 
 def test_uses_a_tool_then_answers():
@@ -83,13 +87,13 @@ def test_a_model_that_never_stops_is_stopped():
     gateway = Restless("")
     parts = run(gateway)
 
-    assert len(gateway.tools_offered) == loop.MAX_TURNS
+    assert len(gateway.tools_offered) == graph.MAX_TURNS
     assert gateway.tools_offered[-1] == []  # The last turn can only answer.
     assert parts[-2:] == [TextDelta(text="Done."), StreamEnd(truncated=False)]
 
 
 def test_running_out_of_time_forces_an_answer(monkeypatch):
-    monkeypatch.setattr(loop, "MAX_SECONDS", -1)
+    monkeypatch.setattr(graph, "MAX_SECONDS", -1)
     gateway = ScriptedGateway("Quick answer.")
     run(gateway)
 
@@ -127,7 +131,7 @@ def test_too_many_calls_still_all_get_a_result():
     run(gateway)
 
     assert len(gateway.results) == 8
-    assert sum("error" in result for result in gateway.results) == 8 - loop.MAX_CALLS_PER_TURN
+    assert sum("error" in result for result in gateway.results) == 8 - graph.MAX_CALLS_PER_TURN
 
 
 class Nothing(BaseModel):
@@ -162,7 +166,7 @@ async def hangs():
     ],
 )
 def test_broken_tools_do_not_break_the_agent(behaviour, message, monkeypatch):
-    monkeypatch.setattr(loop, "TOOL_SECONDS", 0.05)
+    monkeypatch.setattr(graph, "TOOL_SECONDS", 0.05)
     gateway = ScriptedGateway([call("test")], "I couldn't check that.")
     parts = run(gateway, [tool_that(behaviour)])
 

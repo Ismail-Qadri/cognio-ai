@@ -4,15 +4,20 @@ from contextlib import asynccontextmanager
 import httpx2
 from fastapi import FastAPI
 
+from app.agents.checkpoints import open_checkpointer
+from app.agents.graph import build_agent
+from app.agents.runs import RunStore
 from app.api.agent import router as agent_router
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.documents import router as documents_router
 from app.api.echo import router as echo_router
 from app.api.health import router as health_router
+from app.api.notes import router as notes_router
 from app.core.config import get_settings
 from app.core.database import create_tables, open_database
 from app.documents.store import DocumentStore
+from app.notes.store import NoteStore
 from app.usage.limiter import UsageLimiter
 
 
@@ -24,9 +29,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await create_tables(engine)
     app.state.usage_limiter = UsageLimiter(engine, settings.daily_messages)
     app.state.document_store = DocumentStore(engine)
+    app.state.note_store = NoteStore(engine)
+    app.state.run_store = RunStore(engine)
     try:
-        async with httpx2.AsyncClient(timeout=60) as client:
+        async with (
+            httpx2.AsyncClient(timeout=60) as client,
+            open_checkpointer(settings.database_url) as checkpointer,
+        ):
             app.state.http_client = client
+            app.state.agent = build_agent(checkpointer)
             yield
     finally:
         await engine.dispose()
@@ -38,6 +49,7 @@ def create_app() -> FastAPI:
     app.include_router(echo_router, prefix="/api/v1")
     app.include_router(auth_router, prefix="/api/v1")
     app.include_router(agent_router, prefix="/api/v1")
+    app.include_router(notes_router, prefix="/api/v1")
     app.include_router(documents_router, prefix="/api/v1")
     app.include_router(chat_router, prefix="/api/v1")
     return app
