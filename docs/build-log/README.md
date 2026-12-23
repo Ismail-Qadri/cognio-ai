@@ -19,7 +19,8 @@ This folder records how Cognio AI is built: what was done at each step, why, who
 | [10](checkpoint-10-maps-and-geoai.md) | Maps and GeoAI | Done |
 | [11](checkpoint-11-checking-agent-and-mcp.md) | A checking agent and MCP | Done |
 | [12](checkpoint-12-a2a.md) | Agents that talk to each other (A2A) | Done |
-| [13](checkpoint-13-monitoring-and-safety.md) | Monitoring and safety | In progress |
+| [13](checkpoint-13-monitoring-and-safety.md) | Monitoring and safety | Done |
+| [14](checkpoint-14-portfolio-and-automatic-checks.md) | Portfolio and automatic checks | In progress |
 
 ## Template for each step
 - **What:** the change that was made
