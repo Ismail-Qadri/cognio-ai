@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { User } from "@/features/auth/auth-api";
 import { DocumentsView } from "@/features/documents/documents-view";
 import { useDocumentList } from "@/features/documents/use-document-list";
+import type { Mode } from "@/lib/chat-api";
 import * as store from "./chat-store";
 import { Composer } from "./composer";
 import { ExchangeView } from "./exchange-view";
@@ -14,6 +15,11 @@ import { Starters } from "./starters";
 import { isWriting } from "./types";
 
 const COLUMN = "mx-auto w-full max-w-3xl px-5 sm:px-8";
+const MODE_HINTS: Record<Mode, string> = {
+  chat: "",
+  documents: "Answers come from your documents.",
+  agent: "The agent can calculate, check the weather and search your documents.",
+};
 const ICON_BUTTON = "rounded-lg p-2.5 hover:bg-tint";
 
 type Props = { user: User; onRefreshUser: () => void; onSignOut: () => void };
@@ -22,7 +28,7 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
   const chats = useSyncExternalStore(store.subscribe, store.getChats, store.getServerChats);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [isShowingDocuments, setIsShowingDocuments] = useState(false);
-  const [wantsDocuments, setWantsDocuments] = useState(false);
+  const [chosenMode, setChosenMode] = useState<Mode>("chat");
   const documents = useDocumentList(onRefreshUser);
   const [undoDelete, setUndoDelete] = useState<(() => void) | null>(null);
   const [isAtEnd, setIsAtEnd] = useState(true);
@@ -34,7 +40,8 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
   const chat = chats.find((one) => one.id === activeId);
   const writing = isWriting(chat);
   const documentCount = documents.list?.length ?? 0;
-  const useDocuments = wantsDocuments && documentCount > 0;
+  // The last document may have been deleted since this mode was chosen.
+  const mode = chosenMode === "documents" && documentCount === 0 ? "chat" : chosenMode;
 
   // Follow the reply as it grows, unless the reader has scrolled up.
   useEffect(() => {
@@ -63,7 +70,7 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
 
   function ask(question: string) {
     setIsAtEnd(true);
-    setActiveId(store.ask(question, useDocuments, chat?.id));
+    setActiveId(store.ask(question, mode, chat?.id));
   }
 
   function deleteChat(id: string) {
@@ -96,13 +103,13 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
         key={chat?.id ?? "new"}
         isWriting={writing}
         documentCount={documentCount}
-        useDocuments={useDocuments}
-        onUseDocumentsChange={setWantsDocuments}
+        mode={mode}
+        onModeChange={setChosenMode}
         onAsk={ask}
         onStop={() => chat && store.stop(chat.id)}
       />
       <p className="mt-2 px-1 text-sm text-soft">
-        AI can be wrong, so check important answers. Don&apos;t enter private or company
+        {MODE_HINTS[mode]} AI can be wrong, so check important answers. Don&apos;t enter private or company
         information.
       </p>
     </>
@@ -154,7 +161,7 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
           <DocumentsView
             documents={documents}
             onAsk={() => {
-              setWantsDocuments(true);
+              setChosenMode("documents");
               open(null);
             }}
           />

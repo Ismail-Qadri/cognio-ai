@@ -31,6 +31,33 @@ class StreamEnd(BaseModel):
     truncated: bool
 
 
+class ToolSpec(BaseModel):
+    """What the model is told about a tool. It never sees the code."""
+
+    name: str
+    description: str
+    parameters: dict
+
+
+class ToolCall(BaseModel):
+    """The model's request to use a tool. Our code decides whether and how to run it."""
+
+    id: str
+    name: str
+    arguments: dict
+
+
+class TurnEnd(BaseModel):
+    """Sent after each turn of an agent.
+
+    `history` holds the model's own record of the turn. It must be sent back unchanged.
+    """
+
+    history: list[dict]
+    calls: list[ToolCall]
+    truncated: bool
+
+
 class ModelError(Exception):
     """A model call failed. The message is safe to show to users."""
 
@@ -48,3 +75,15 @@ class ModelGateway(Protocol):
     def stream(
         self, messages: list[ChatMessage], instructions: str = ""
     ) -> AsyncIterator[TextDelta | StreamEnd]: ...
+
+
+class AgentGateway(Protocol):
+    """What an agent needs from an AI provider. History items use the provider's own format."""
+
+    def start_history(self, messages: list[ChatMessage]) -> list[dict]: ...
+
+    def tool_result(self, call: ToolCall, result: dict) -> dict: ...
+
+    def stream_turn(
+        self, history: list[dict], tools: list[ToolSpec], instructions: str
+    ) -> AsyncIterator[TextDelta | TurnEnd]: ...

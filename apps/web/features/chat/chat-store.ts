@@ -1,4 +1,4 @@
-import { streamChat, type ChatMessage } from "@/lib/chat-api";
+import { streamChat, type ChatMessage, type Mode, type Step } from "@/lib/chat-api";
 import type { Chat, Exchange } from "./types";
 
 /**
@@ -76,9 +76,9 @@ function set(next: Chat[]) {
 }
 
 /** Asks in an existing chat, or starts a new one. Returns the chat's id. */
-export function ask(question: string, useDocuments: boolean, chatId?: string): string {
+export function ask(question: string, mode: Mode, chatId?: string): string {
   const chat = getChats().find((one) => one.id === chatId);
-  return send(chat?.id ?? crypto.randomUUID(), chat?.exchanges ?? [], question, useDocuments);
+  return send(chat?.id ?? crypto.randomUUID(), chat?.exchanges ?? [], question, mode);
 }
 
 /** Replaces the last answer with a new one. */
@@ -86,7 +86,9 @@ export function askAgain(chatId: string) {
   const chat = getChats().find((one) => one.id === chatId);
   const last = chat?.exchanges.at(-1);
   if (chat && last) {
-    send(chatId, chat.exchanges.slice(0, -1), last.question, last.useDocuments ?? false);
+    // Answers saved before modes existed have none, but those with sources used documents.
+    const mode = last.mode ?? (last.sources ? "documents" : "chat");
+    send(chatId, chat.exchanges.slice(0, -1), last.question, mode);
   }
 }
 
@@ -115,14 +117,14 @@ function send(
   chatId: string,
   previous: Exchange[],
   question: string,
-  useDocuments: boolean,
+  mode: Mode,
 ): string {
   const exchange: Exchange = {
     id: crypto.randomUUID(),
     question,
     answer: "",
     status: "writing",
-    useDocuments,
+    mode,
   };
   const others = getChats().filter((one) => one.id !== chatId);
   set([{ id: chatId, exchanges: [...previous, exchange] }, ...others]);
@@ -151,10 +153,11 @@ async function receive(chatId: string, exchange: Exchange, messages: ChatMessage
 
   try {
     const { truncated } = await streamChat(
-      { messages, useDocuments: exchange.useDocuments ?? false },
+      { messages, mode: exchange.mode ?? "chat" },
       {
         onText: (text) => update((one) => ({ answer: one.answer + text })),
         onSources: (sources) => update(() => ({ sources })),
+        onStep: (step) => update(({ steps = [] }) => ({ steps: withStep(steps, step) })),
       },
       controller.signal,
     );
@@ -187,4 +190,11 @@ function toMessages(exchanges: Exchange[], question: string): ChatMessage[] {
 /** Every question gets its own sources, so old numbers like [1] would point to the wrong text. */
 function withoutCitations({ answer, sources }: Exchange): string {
   return sources ? answer.replace(/ ?\[\d+\]/g, "") : answer;
+}
+
+/** A step arrives twice: when it starts, and again when it finishes. */
+function withStep(steps: Step[], step: Step): Step[] {
+  return steps.some((one) => one.id === step.id)
+    ? steps.map((one) => (one.id === step.id ? step : one))
+    : [...steps, step];
 }

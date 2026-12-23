@@ -13,7 +13,8 @@ This folder records how Cognio AI is built: what was done at each step, why, who
 | [04](checkpoint-04-sign-in-and-limits.md) | Google sign-in and daily limits | Done |
 | [05](checkpoint-05-deployment.md) | Put Cognio AI online | Done |
 | [06](checkpoint-06-documents-rag.md) | Chat with your documents (RAG) | Done |
-| [07](checkpoint-07-search-quality.md) | Better search, with proof | In progress |
+| [07](checkpoint-07-search-quality.md) | Better search, with proof | Done |
+| [08](checkpoint-08-first-agent.md) | First AI agent | In progress |
 
 ## Template for each step
 - **What:** the change that was made

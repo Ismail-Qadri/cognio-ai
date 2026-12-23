@@ -1,7 +1,7 @@
 # Checkpoint 07: Better Search, with Proof
 
 **Goal:** find the right text more often, and prove it with numbers.
-**Status:** built and tested by Claude (needs pushing to go live)
+**Status:** done
 
 ## Step 1: Build a fair test
 **Folder:** `datasets/evaluation`

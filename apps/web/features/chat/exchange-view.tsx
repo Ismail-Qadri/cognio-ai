@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm";
 import { CodeBlock } from "./code-block";
 import { CopyButton } from "./copy-button";
 import { Sources } from "./sources";
+import { Steps } from "./steps";
 import type { Exchange } from "./types";
 
 const COMPONENTS: Components = {
@@ -40,9 +41,10 @@ export const ExchangeView = memo(function ExchangeView({ exchange, onAskAgain }:
       </h2>
 
       <div className="mt-5">
+        {exchange.steps && <Steps steps={exchange.steps} isWriting={status === "writing"} />}
         {status === "writing" && !answer && (
           <p className="waiting text-soft">
-            {exchange.useDocuments && !exchange.sources ? "Searching your documents" : "Thinking"}
+            {exchange.mode === "documents" && !exchange.sources ? "Searching your documents" : "Thinking"}
           </p>
         )}
         {answer && (

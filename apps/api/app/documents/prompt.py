@@ -18,12 +18,16 @@ def search_text(messages: list[ChatMessage]) -> str:
     return "\n".join(questions[-2:])
 
 
-def add_excerpts(messages: list[ChatMessage], chunks: list[FoundChunk]) -> list[ChatMessage]:
-    excerpts = "\n\n".join(
+def format_excerpts(numbered: list[tuple[int, FoundChunk]]) -> str:
+    """Escaping stops a document's text from closing its own excerpt."""
+    return "\n\n".join(
         f'<excerpt number="{number}" document="{escape(chunk.document)}"'
         f' page="{chunk.page or "unknown"}">\n{escape(chunk.text, quote=False)}\n</excerpt>'
-        for number, chunk in enumerate(chunks, start=1)
+        for number, chunk in numbered
     )
-    question = messages[-1]
-    content = f"{excerpts}\n\nQuestion: {question.content}"
+
+
+def add_excerpts(messages: list[ChatMessage], chunks: list[FoundChunk]) -> list[ChatMessage]:
+    excerpts = format_excerpts(list(enumerate(chunks, start=1)))
+    content = f"{excerpts}\n\nQuestion: {messages[-1].content}"
     return [*messages[:-1], ChatMessage(role="user", content=content)]

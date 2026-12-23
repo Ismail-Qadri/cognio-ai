@@ -1,13 +1,21 @@
 import { ArrowUp, Square } from "lucide-react";
 import { useState, type FormEvent, type KeyboardEvent } from "react";
 
+import type { Mode } from "@/lib/chat-api";
+
 const MAX_LENGTH = 4000;
+
+const MODES: { value: Mode; name: string }[] = [
+  { value: "chat", name: "Chat" },
+  { value: "documents", name: "Documents" },
+  { value: "agent", name: "Agent" },
+];
 
 type Props = {
   isWriting: boolean;
   documentCount: number;
-  useDocuments: boolean;
-  onUseDocumentsChange: (value: boolean) => void;
+  mode: Mode;
+  onModeChange: (mode: Mode) => void;
   onAsk: (question: string) => void;
   onStop: () => void;
 };
@@ -15,8 +23,8 @@ type Props = {
 export function Composer({
   isWriting,
   documentCount,
-  useDocuments,
-  onUseDocumentsChange,
+  mode,
+  onModeChange,
   onAsk,
   onStop,
 }: Props) {
@@ -60,19 +68,29 @@ export function Composer({
         placeholder="Ask a question"
         className="field-sizing-content block max-h-52 w-full resize-none px-3 pt-2 pb-1 placeholder:text-soft focus:outline-none"
       />
-      <div className="flex items-center justify-between gap-3 pl-3">
+      <div className="flex items-center justify-between gap-2 pl-1">
         <div className="flex flex-wrap items-center gap-x-4 text-sm text-soft">
-          {documentCount > 0 && (
-            <label className="flex cursor-pointer items-center gap-2 py-1.5 text-ink">
-              <input
-                type="checkbox"
-                checked={useDocuments}
-                onChange={(event) => onUseDocumentsChange(event.target.checked)}
-                className="size-4 accent-primary"
-              />
-              Use my documents ({documentCount})
-            </label>
-          )}
+          <fieldset className="flex gap-0.5">
+            <legend className="sr-only">How to answer</legend>
+            {MODES.filter(({ value }) => value !== "documents" || documentCount > 0).map(
+              ({ value, name }) => (
+                <label
+                  key={value}
+                  className="cursor-pointer rounded-md px-2.5 py-1.5 hover:text-ink has-checked:bg-tint has-checked:font-bold has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-ink"
+                >
+                  <input
+                    type="radio"
+                    name="mode"
+                    value={value}
+                    checked={mode === value}
+                    onChange={() => onModeChange(value)}
+                    className="sr-only"
+                  />
+                  {name}
+                </label>
+              ),
+            )}
+          </fieldset>
           {remaining <= 500 && <p>{remaining} characters left</p>}
         </div>
         {isWriting ? (

@@ -4,14 +4,23 @@ from collections.abc import AsyncIterator
 
 import httpx2
 
-from app.ai.gateway import ChatMessage, ModelError, ModelReply, StreamEnd, TextDelta
+from app.ai.gateway import (
+    ChatMessage,
+    ModelError,
+    ModelReply,
+    StreamEnd,
+    TextDelta,
+    ToolCall,
+    ToolSpec,
+    TurnEnd,
+)
 
 logger = logging.getLogger(__name__)
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 SYSTEM_PROMPT = (
     "You are Cognio AI, a helpful assistant. Answer clearly and concisely. "
-    "If you are not sure about something, say so."
+    "If you are not sure about something, say so. Write maths as plain text, never as LaTeX."
 )
 
 
@@ -37,19 +46,79 @@ class GeminiGateway:
         self, messages: list[ChatMessage], instructions: str = ""
     ) -> AsyncIterator[TextDelta | StreamEnd]:
         # The model has no memory, so every call sends the conversation again.
-        history = [
+        body = self._body(self.start_history(messages), instructions)
+        async for event in self._events(body):
+            kind = event.get("event_type")
+            if kind == "step.delta" and event["delta"].get("type") == "text":
+                yield TextDelta(text=event["delta"]["text"])
+            elif kind == "interaction.completed":
+                yield StreamEnd(truncated=event["interaction"].get("status") == "incomplete")
+
+    def start_history(self, messages: list[ChatMessage]) -> list[dict]:
+        return [
             {
                 "type": "user_input" if message.role == "user" else "model_output",
                 "content": [{"type": "text", "text": message.content}],
             }
             for message in messages
         ]
+
+    def tool_result(self, call: ToolCall, result: dict) -> dict:
+        return {
+            "type": "function_result",
+            "call_id": call.id,
+            "name": call.name,
+            "result": result,
+        }
+
+    async def stream_turn(
+        self, history: list[dict], tools: list[ToolSpec], instructions: str
+    ) -> AsyncIterator[TextDelta | TurnEnd]:
+        body = self._body(history, instructions)
+        if tools:
+            body["tools"] = [{"type": "function", **tool.model_dump()} for tool in tools]
+
+        # Each turn arrives as steps: thoughts, text and tool requests, each in small pieces.
+        steps: dict[int, dict] = {}
+        arguments: dict[int, str] = {}
+        async for event in self._events(body):
+            kind = event.get("event_type")
+            if kind == "step.start":
+                steps[event["index"]] = dict(event["step"])
+            elif kind == "step.delta":
+                index, delta = event["index"], event["delta"]
+                step = steps[index]
+                if delta["type"] == "text":
+                    step.setdefault("content", [{"type": "text", "text": ""}])
+                    step["content"][0]["text"] += delta["text"]
+                    yield TextDelta(text=delta["text"])
+                elif delta["type"] == "thought_signature":
+                    # The provider refuses the next turn if this is missing.
+                    step["signature"] = delta["signature"]
+                elif delta["type"] == "arguments_delta":
+                    arguments[index] = arguments.get(index, "") + delta["arguments"]
+            elif kind == "interaction.completed":
+                yield self._turn_end(steps, arguments, event["interaction"].get("status"))
+
+    @staticmethod
+    def _turn_end(steps: dict[int, dict], arguments: dict[int, str], status: str) -> TurnEnd:
+        calls = []
+        for index, step in steps.items():
+            if step["type"] != "function_call":
+                continue
+            try:
+                parsed = json.loads(arguments.get(index) or "{}")
+            except ValueError:
+                parsed = {}
+            step["arguments"] = parsed if isinstance(parsed, dict) else {}
+            calls.append(ToolCall(id=step["id"], name=step["name"], arguments=step["arguments"]))
+        return TurnEnd(history=list(steps.values()), calls=calls, truncated=status == "incomplete")
+
+    async def _events(self, body: dict) -> AsyncIterator[dict]:
+        """Send a streaming request and yield each event, up to the one that completes it."""
         try:
             async with self._client.stream(
-                "POST",
-                GEMINI_URL,
-                headers=self._headers,
-                json=self._body(history, instructions) | {"stream": True},
+                "POST", GEMINI_URL, headers=self._headers, json=body | {"stream": True}
             ) as response:
                 if response.is_error:
                     await response.aread()
@@ -59,12 +128,8 @@ class GeminiGateway:
                     if not line.startswith("data: {"):
                         continue
                     event = json.loads(line.removeprefix("data: "))
-                    kind = event.get("event_type")
-                    if kind == "step.delta" and event["delta"].get("type") == "text":
-                        yield TextDelta(text=event["delta"]["text"])
-                    elif kind == "interaction.completed":
-                        status = event["interaction"].get("status")
-                        yield StreamEnd(truncated=status == "incomplete")
+                    yield event
+                    if event.get("event_type") == "interaction.completed":
                         return
         except httpx2.RequestError as error:
             raise network_error(error) from error

@@ -1,4 +1,4 @@
-import type { Source } from "@/lib/chat-api";
+import type { Mode, Source, Step } from "@/lib/chat-api";
 
 export type Exchange = {
   id: string;
@@ -6,7 +6,8 @@ export type Exchange = {
   answer: string;
   status: "writing" | "done" | "stopped" | "cut-off" | "failed";
   error?: string;
-  useDocuments?: boolean;
+  mode?: Mode;
+  steps?: Step[];
   sources?: Source[];
 };
 
