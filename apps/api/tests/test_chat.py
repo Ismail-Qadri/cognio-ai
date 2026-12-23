@@ -2,6 +2,8 @@ import pytest
 
 from app.ai.gateway import ModelError, ModelReply, StreamEnd, TextDelta
 from app.api.chat import get_gateway
+from app.documents.dependencies import get_embedder
+from tests.fakes import FakeEmbedder
 
 
 class FakeGateway:
@@ -21,7 +23,8 @@ class FakeGateway:
             truncated=False,
         )
 
-    async def stream(self, messages):
+    async def stream(self, messages, instructions=""):
+        self.received = messages, instructions
         yield TextDelta(text="Hel")
         if self.error:
             raise self.error
@@ -32,7 +35,7 @@ class FakeGateway:
 @pytest.fixture
 def client_with(make_client):
     return lambda gateway, **options: make_client(
-        overrides={get_gateway: lambda: gateway}, **options
+        overrides={get_gateway: lambda: gateway, get_embedder: FakeEmbedder}, **options
     )
 
 

@@ -3,9 +3,23 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 
 const MAX_LENGTH = 4000;
 
-type Props = { isWriting: boolean; onAsk: (question: string) => void; onStop: () => void };
+type Props = {
+  isWriting: boolean;
+  documentCount: number;
+  useDocuments: boolean;
+  onUseDocumentsChange: (value: boolean) => void;
+  onAsk: (question: string) => void;
+  onStop: () => void;
+};
 
-export function Composer({ isWriting, onAsk, onStop }: Props) {
+export function Composer({
+  isWriting,
+  documentCount,
+  useDocuments,
+  onUseDocumentsChange,
+  onAsk,
+  onStop,
+}: Props) {
   const [text, setText] = useState("");
   const question = text.trim();
   const remaining = MAX_LENGTH - text.length;
@@ -47,13 +61,20 @@ export function Composer({ isWriting, onAsk, onStop }: Props) {
         className="field-sizing-content block max-h-52 w-full resize-none px-3 pt-2 pb-1 placeholder:text-soft focus:outline-none"
       />
       <div className="flex items-center justify-between gap-3 pl-3">
-        <p className="text-sm text-soft">
-          {remaining <= 500 ? (
-            `${remaining} characters left`
-          ) : (
-            <span className="hidden sm:inline">Shift + Enter for a new line</span>
+        <div className="flex flex-wrap items-center gap-x-4 text-sm text-soft">
+          {documentCount > 0 && (
+            <label className="flex cursor-pointer items-center gap-2 py-1.5 text-ink">
+              <input
+                type="checkbox"
+                checked={useDocuments}
+                onChange={(event) => onUseDocumentsChange(event.target.checked)}
+                className="size-4 accent-primary"
+              />
+              Use my documents ({documentCount})
+            </label>
           )}
-        </p>
+          {remaining <= 500 && <p>{remaining} characters left</p>}
+        </div>
         {isWriting ? (
           <button type="button" onClick={onStop} className={`${button} border border-line bg-tint text-ink`}>
             <Square size={14} fill="currentColor" aria-hidden />

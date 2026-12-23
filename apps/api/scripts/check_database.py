@@ -10,20 +10,20 @@ from getpass import getpass
 
 from sqlalchemy import delete
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import Settings
+from app.core.database import create_tables, open_database
 from app.usage.limiter import UsageLimiter, daily_usage
 
 TEST_EMAIL = "database-check@example.invalid"
 
 
 async def check(url: str) -> None:
-    limiter = UsageLimiter(url, limit=2)
-    engine = create_async_engine(url)
+    engine = open_database(url)
+    limiter = UsageLimiter(engine, limit=2)
     try:
-        await limiter.create_table()
-        print("Connected, and the daily_usage table is ready.")
+        await create_tables(engine)
+        print("Connected, and the tables are ready.")
 
         results = [await limiter.take(TEST_EMAIL) is not None for _ in range(3)]
         if results != [True, True, False]:
@@ -33,7 +33,6 @@ async def check(url: str) -> None:
         async with engine.begin() as connection:
             await connection.execute(delete(daily_usage).where(daily_usage.c.email == TEST_EMAIL))
         await engine.dispose()
-        await limiter.close()
     print("Test data removed. Your database is ready for Cognio AI.")
 
 

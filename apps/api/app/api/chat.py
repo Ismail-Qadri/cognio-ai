@@ -1,6 +1,5 @@
 import json
 from collections.abc import AsyncIterator
-from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -10,12 +9,15 @@ from pydantic import BaseModel, Field, field_validator
 from app.ai.gateway import ChatMessage, ModelError, ModelGateway, ModelReply, TextDelta
 from app.ai.gemini import GeminiGateway
 from app.auth.dependencies import CurrentUser
-from app.auth.tokens import User
 from app.core.config import Settings, get_settings
-from app.usage.dependencies import Limiter
-from app.usage.limiter import UsageLimiter
+from app.documents.dependencies import CurrentEmbedder, Store
+from app.documents.prompt import INSTRUCTIONS, add_excerpts, search_text
+from app.documents.store import FoundChunk
+from app.usage.dependencies import Limiter, use_message
 
 router = APIRouter(tags=["chat"])
+
+CHUNKS_PER_QUESTION = 6
 
 
 class ChatRequest(BaseModel):
@@ -24,6 +26,7 @@ class ChatRequest(BaseModel):
 
 class ChatStreamRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+    use_documents: bool = False
 
     @field_validator("messages")
     @classmethod
@@ -48,15 +51,6 @@ def get_gateway(
     )
 
 
-async def use_message(user: User, limiter: UsageLimiter) -> date:
-    day = await limiter.take(user.email)
-    if day is None:
-        raise HTTPException(
-            429, f"You've used all {limiter.limit} messages for today. Come back tomorrow."
-        )
-    return day
-
-
 @router.post("/chat")
 async def chat(
     body: ChatRequest,
@@ -77,14 +71,31 @@ async def chat_stream(
     body: ChatStreamRequest,
     user: CurrentUser,
     limiter: Limiter,
+    store: Store,
+    embedder: CurrentEmbedder,
     gateway: Annotated[ModelGateway, Depends(get_gateway)],
 ) -> StreamingResponse:
     day = await use_message(user, limiter)
+    messages, instructions = body.messages, ""
+    chunks: list[FoundChunk] = []
+    if body.use_documents:
+        try:
+            vector = await embedder.embed_question(search_text(messages))
+        except ModelError as error:
+            await limiter.give_back(user.email, day)
+            raise HTTPException(error.status_code, error.message) from error
+        chunks = await store.search(user.email, vector, CHUNKS_PER_QUESTION)
+        if not chunks:
+            await limiter.give_back(user.email, day)
+            raise HTTPException(409, "Add a document first, then ask about it.")
+        messages, instructions = add_excerpts(messages, chunks), INSTRUCTIONS
 
     async def events() -> AsyncIterator[str]:
         """Turn the reply into server-sent events: many "delta", then one "done" or "error"."""
+        if chunks:
+            yield _sse("sources", {"sources": [chunk.model_dump() for chunk in chunks]})
         try:
-            async for part in gateway.stream(body.messages):
+            async for part in gateway.stream(messages, instructions):
                 if isinstance(part, TextDelta):
                     yield _sse("delta", {"text": part.text})
                 else:

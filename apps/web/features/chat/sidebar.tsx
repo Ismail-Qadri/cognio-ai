@@ -1,4 +1,4 @@
-import { LogOut, SquarePen, Trash2 } from "lucide-react";
+import { FileText, LogOut, SquarePen, Trash2 } from "lucide-react";
 
 import type { User } from "@/features/auth/auth-api";
 import { ThemeToggle } from "./theme-toggle";
@@ -8,6 +8,9 @@ type Props = {
   chats: Chat[];
   activeId: string | null;
   user: User;
+  documentCount: number;
+  isShowingDocuments: boolean;
+  onOpenDocuments: () => void;
   onOpen: (id: string | null) => void;
   onDelete: (id: string) => void;
   onSignOut: () => void;
@@ -15,7 +18,17 @@ type Props = {
 
 const ROW = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left hover:bg-tint";
 
-export function Sidebar({ chats, activeId, user, onOpen, onDelete, onSignOut }: Props) {
+export function Sidebar({
+  chats,
+  activeId,
+  user,
+  documentCount,
+  isShowingDocuments,
+  onOpenDocuments,
+  onOpen,
+  onDelete,
+  onSignOut,
+}: Props) {
   return (
     <div className="flex h-full flex-col bg-rail p-3 text-base text-ink">
       <p className="flex items-center gap-2 px-3 pt-2 pb-5 font-display text-xl font-extrabold">
@@ -31,8 +44,18 @@ export function Sidebar({ chats, activeId, user, onOpen, onDelete, onSignOut }: 
         <SquarePen size={18} aria-hidden />
         New chat
       </button>
+      <button
+        type="button"
+        onClick={onOpenDocuments}
+        aria-current={isShowingDocuments ? "page" : undefined}
+        className={`${ROW} mt-1 ${isShowingDocuments ? "bg-tint" : ""}`}
+      >
+        <FileText size={18} aria-hidden />
+        Documents
+        {documentCount > 0 && <span className="ml-auto text-soft">{documentCount}</span>}
+      </button>
 
-      <nav aria-label="Your chats" className="mt-5 min-h-0 flex-1 overflow-y-auto">
+      <nav aria-label="Your chats" className="mt-4 min-h-0 flex-1 border-t border-line pt-4 overflow-y-auto">
         {chats.length === 0 ? (
           <p className="px-3 text-soft">Your chats will be saved here, in this browser.</p>
         ) : (

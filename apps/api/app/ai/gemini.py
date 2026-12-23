@@ -27,13 +27,15 @@ class GeminiGateway:
                 GEMINI_URL, headers=self._headers, json=self._body(prompt)
             )
         except httpx2.RequestError as error:
-            raise _network_error(error) from error
+            raise network_error(error) from error
 
         if response.is_error:
-            raise _provider_error(response)
+            raise provider_error(response)
         return self._parse(response.json())
 
-    async def stream(self, messages: list[ChatMessage]) -> AsyncIterator[TextDelta | StreamEnd]:
+    async def stream(
+        self, messages: list[ChatMessage], instructions: str = ""
+    ) -> AsyncIterator[TextDelta | StreamEnd]:
         # The model has no memory, so every call sends the conversation again.
         history = [
             {
@@ -47,11 +49,11 @@ class GeminiGateway:
                 "POST",
                 GEMINI_URL,
                 headers=self._headers,
-                json=self._body(history) | {"stream": True},
+                json=self._body(history, instructions) | {"stream": True},
             ) as response:
                 if response.is_error:
                     await response.aread()
-                    raise _provider_error(response)
+                    raise provider_error(response)
 
                 async for line in response.aiter_lines():
                     if not line.startswith("data: {"):
@@ -65,15 +67,15 @@ class GeminiGateway:
                         yield StreamEnd(truncated=status == "incomplete")
                         return
         except httpx2.RequestError as error:
-            raise _network_error(error) from error
+            raise network_error(error) from error
 
         logger.error("Gemini closed the stream before the reply was complete")
         raise ModelError("The reply was interrupted. Please try again.", 502)
 
-    def _body(self, model_input: str | list[dict]) -> dict:
+    def _body(self, model_input: str | list[dict], instructions: str = "") -> dict:
         return {
             "model": self._model,
-            "system_instruction": SYSTEM_PROMPT,
+            "system_instruction": f"{SYSTEM_PROMPT}\n\n{instructions}".strip(),
             "input": model_input,
             "store": False,
             "generation_config": {"max_output_tokens": 2000, "thinking_level": "low"},
@@ -101,13 +103,13 @@ class GeminiGateway:
         )
 
 
-def _network_error(error: httpx2.RequestError) -> ModelError:
+def network_error(error: httpx2.RequestError) -> ModelError:
     if isinstance(error, httpx2.TimeoutException):
         return ModelError("The AI model took too long to reply.", 504)
     return ModelError("Could not reach the AI model.", 502)
 
 
-def _provider_error(response: httpx2.Response) -> ModelError:
+def provider_error(response: httpx2.Response) -> ModelError:
     if response.status_code == 429:
         return ModelError("The free AI limit has been reached. Please try again later.", 429)
     if response.status_code == 503:

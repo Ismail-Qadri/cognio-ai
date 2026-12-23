@@ -4,6 +4,8 @@ import { ArrowDown, Menu, SquarePen, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { User } from "@/features/auth/auth-api";
+import { DocumentsView } from "@/features/documents/documents-view";
+import { useDocumentList } from "@/features/documents/use-document-list";
 import * as store from "./chat-store";
 import { Composer } from "./composer";
 import { ExchangeView } from "./exchange-view";
@@ -19,6 +21,9 @@ type Props = { user: User; onRefreshUser: () => void; onSignOut: () => void };
 export function Chat({ user, onRefreshUser, onSignOut }: Props) {
   const chats = useSyncExternalStore(store.subscribe, store.getChats, store.getServerChats);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [isShowingDocuments, setIsShowingDocuments] = useState(false);
+  const [wantsDocuments, setWantsDocuments] = useState(false);
+  const documents = useDocumentList(onRefreshUser);
   const [undoDelete, setUndoDelete] = useState<(() => void) | null>(null);
   const [isAtEnd, setIsAtEnd] = useState(true);
   const scroller = useRef<HTMLDivElement>(null);
@@ -28,6 +33,8 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
 
   const chat = chats.find((one) => one.id === activeId);
   const writing = isWriting(chat);
+  const documentCount = documents.list?.length ?? 0;
+  const useDocuments = wantsDocuments && documentCount > 0;
 
   // Follow the reply as it grows, unless the reader has scrolled up.
   useEffect(() => {
@@ -48,6 +55,7 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
   }
 
   function open(id: string | null) {
+    setIsShowingDocuments(false);
     setActiveId(id);
     setIsAtEnd(true);
     drawer.current?.close();
@@ -55,7 +63,7 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
 
   function ask(question: string) {
     setIsAtEnd(true);
-    setActiveId(store.ask(question, chat?.id));
+    setActiveId(store.ask(question, useDocuments, chat?.id));
   }
 
   function deleteChat(id: string) {
@@ -64,11 +72,19 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
     drawer.current?.close();
   }
 
+  function openDocuments() {
+    setIsShowingDocuments(true);
+    drawer.current?.close();
+  }
+
   const sidebar = (
     <Sidebar
       chats={chats}
-      activeId={chat?.id ?? null}
+      activeId={isShowingDocuments ? null : (chat?.id ?? null)}
       user={user}
+      documentCount={documentCount}
+      isShowingDocuments={isShowingDocuments}
+      onOpenDocuments={openDocuments}
       onOpen={open}
       onDelete={deleteChat}
       onSignOut={onSignOut}
@@ -79,6 +95,9 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
       <Composer
         key={chat?.id ?? "new"}
         isWriting={writing}
+        documentCount={documentCount}
+        useDocuments={useDocuments}
+        onUseDocumentsChange={setWantsDocuments}
         onAsk={ask}
         onStop={() => chat && store.stop(chat.id)}
       />
@@ -131,7 +150,15 @@ export function Chat({ user, onRefreshUser, onSignOut }: Props) {
           </button>
         </header>
 
-        {chat ? (
+        {isShowingDocuments ? (
+          <DocumentsView
+            documents={documents}
+            onAsk={() => {
+              setWantsDocuments(true);
+              open(null);
+            }}
+          />
+        ) : chat ? (
           <>
             <main
               ref={scroller}

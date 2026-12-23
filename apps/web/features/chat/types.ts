@@ -1,9 +1,13 @@
+import type { Source } from "@/lib/chat-api";
+
 export type Exchange = {
   id: string;
   question: string;
   answer: string;
   status: "writing" | "done" | "stopped" | "cut-off" | "failed";
   error?: string;
+  useDocuments?: boolean;
+  sources?: Source[];
 };
 
 export type Chat = {

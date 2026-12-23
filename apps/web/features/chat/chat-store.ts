@@ -76,16 +76,18 @@ function set(next: Chat[]) {
 }
 
 /** Asks in an existing chat, or starts a new one. Returns the chat's id. */
-export function ask(question: string, chatId?: string): string {
+export function ask(question: string, useDocuments: boolean, chatId?: string): string {
   const chat = getChats().find((one) => one.id === chatId);
-  return send(chat?.id ?? crypto.randomUUID(), chat?.exchanges ?? [], question);
+  return send(chat?.id ?? crypto.randomUUID(), chat?.exchanges ?? [], question, useDocuments);
 }
 
 /** Replaces the last answer with a new one. */
 export function askAgain(chatId: string) {
   const chat = getChats().find((one) => one.id === chatId);
   const last = chat?.exchanges.at(-1);
-  if (chat && last) send(chatId, chat.exchanges.slice(0, -1), last.question);
+  if (chat && last) {
+    send(chatId, chat.exchanges.slice(0, -1), last.question, last.useDocuments ?? false);
+  }
 }
 
 export function stop(chatId: string) {
@@ -109,16 +111,27 @@ export function remove(chatId: string): () => void {
   };
 }
 
-function send(chatId: string, previous: Exchange[], question: string): string {
-  const exchange: Exchange = { id: crypto.randomUUID(), question, answer: "", status: "writing" };
+function send(
+  chatId: string,
+  previous: Exchange[],
+  question: string,
+  useDocuments: boolean,
+): string {
+  const exchange: Exchange = {
+    id: crypto.randomUUID(),
+    question,
+    answer: "",
+    status: "writing",
+    useDocuments,
+  };
   const others = getChats().filter((one) => one.id !== chatId);
   set([{ id: chatId, exchanges: [...previous, exchange] }, ...others]);
   save();
-  void receive(chatId, exchange.id, toMessages(previous, question));
+  void receive(chatId, exchange, toMessages(previous, question));
   return chatId;
 }
 
-async function receive(chatId: string, exchangeId: string, messages: ChatMessage[]) {
+async function receive(chatId: string, exchange: Exchange, messages: ChatMessage[]) {
   const controller = new AbortController();
   requests.set(chatId, controller);
 
@@ -130,7 +143,7 @@ async function receive(chatId: string, exchangeId: string, messages: ChatMessage
           : {
               ...chat,
               exchanges: chat.exchanges.map((one) =>
-                one.id === exchangeId ? { ...one, ...change(one) } : one,
+                one.id === exchange.id ? { ...one, ...change(one) } : one,
               ),
             },
       ),
@@ -138,8 +151,11 @@ async function receive(chatId: string, exchangeId: string, messages: ChatMessage
 
   try {
     const { truncated } = await streamChat(
-      messages,
-      (text) => update((one) => ({ answer: one.answer + text })),
+      { messages, useDocuments: exchange.useDocuments ?? false },
+      {
+        onText: (text) => update((one) => ({ answer: one.answer + text })),
+        onSources: (sources) => update(() => ({ sources })),
+      },
       controller.signal,
     );
     update(() => ({ status: truncated ? "cut-off" : "done" }));
@@ -163,7 +179,12 @@ function toMessages(exchanges: Exchange[], question: string): ChatMessage[] {
     .slice(-EXCHANGES_TO_SEND)
     .flatMap((exchange): ChatMessage[] => [
       { role: "user", content: exchange.question },
-      { role: "assistant", content: exchange.answer.slice(0, 20000) },
+      { role: "assistant", content: withoutCitations(exchange).slice(0, 20000) },
     ]);
   return [...history, { role: "user", content: question }];
+}
+
+/** Every question gets its own sources, so old numbers like [1] would point to the wrong text. */
+function withoutCitations({ answer, sources }: Exchange): string {
+  return sources ? answer.replace(/ ?\[\d+\]/g, "") : answer;
 }

@@ -1,9 +1,10 @@
 from datetime import UTC, date, datetime
 
-from sqlalchemy import Column, Date, Integer, MetaData, String, Table, bindparam, select, text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy import Column, Date, Integer, String, Table, bindparam, select, text
+from sqlalchemy.ext.asyncio import AsyncEngine
 
-metadata = MetaData()
+from app.core.database import metadata
+
 daily_usage = Table(
     "daily_usage",
     metadata,
@@ -36,20 +37,9 @@ def today() -> date:
 class UsageLimiter:
     """Counts each person's messages per day. Days change at midnight UTC."""
 
-    def __init__(self, database_url: str, limit: int) -> None:
+    def __init__(self, engine: AsyncEngine, limit: int) -> None:
         self.limit = limit
-        self._engine = create_async_engine(
-            database_url,
-            # A free database sleeps when idle, which closes old connections. Test before using one.
-            pool_pre_ping=True,
-        )
-
-    async def create_table(self) -> None:
-        async with self._engine.begin() as connection:
-            await connection.run_sync(metadata.create_all)
-
-    async def close(self) -> None:
-        await self._engine.dispose()
+        self._engine = engine
 
     async def take(self, email: str) -> date | None:
         """Use one message. Returns the day it counts for, or None if none are left."""

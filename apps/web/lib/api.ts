@@ -20,6 +20,7 @@ export async function callApi(path: string, options?: RequestInit): Promise<Resp
 
   const body = await response.json().catch(() => null);
   if (typeof body?.detail === "string") throw new ApiError(body.detail, response.status);
+  if (response.status === 413) throw new ApiError("This file is too large.", 413);
   throw new ApiError(
     response.status >= 500
       ? "The Cognio AI server isn't responding. Try again in a minute."

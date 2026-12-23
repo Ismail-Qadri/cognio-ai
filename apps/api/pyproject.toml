@@ -7,9 +7,12 @@ dependencies = [
     "aiosqlite",
     "fastapi",
     "httpx2",
+    "pgvector",
     "psycopg[binary]",
     "pydantic-settings",
     "pyjwt[crypto]",
+    "pypdf",
+    "python-multipart",
     "sqlalchemy[asyncio]",
     "uvicorn[standard]",
 ]
