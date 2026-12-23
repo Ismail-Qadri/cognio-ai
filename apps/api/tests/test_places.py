@@ -1,11 +1,15 @@
+import asyncio
 import json
+from time import monotonic
 
+import httpx2
 import pytest
 
 from app.places import store as place_store
 from app.places.geometry import distance_m
-from app.places.models import Place
+from app.places.models import Place, Road
 from app.places.names import best_match
+from app.places.roads import RoadRouter
 from scripts.import_city import convert
 from tests.fakes import TESTVILLE
 from tests.test_agent import ask, call, events_from
@@ -113,7 +117,63 @@ def test_measures_between_two_places(client_for):  # noqa: F811
     client, _, maps = run_tool(client_for, "measure_distance", start="Old Town", end="Green Park")
 
     assert maps[0]["radius_m"] is None
-    assert "in a straight line" in client.gateway.results[0]["result"]
+    assert maps[0]["road"] is None
+    assert "road distance isn't available" in client.gateway.results[0]["result"]
+
+
+def test_adds_the_way_by_car(client_for, monkeypatch):  # noqa: F811
+    async def answer(*_):
+        return Road(distance_m=12185, minutes=14, path=[(80.95, 26.85), (80.951, 26.85)])
+
+    monkeypatch.setattr("app.places.roads.RoadRouter._ask", answer)
+    client, _, maps = run_tool(client_for, "measure_distance", start="Old Town", end="Green Park")
+
+    assert maps[0]["road"]["distance_m"] == 12185
+    assert "12.2 km, about 14 minutes without traffic" in client.gateway.results[0]["result"]
+
+
+def roads_with(handler, *trips) -> list[Road | None]:
+    async def ask_all():
+        async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+            router = RoadRouter(client)
+            return await asyncio.gather(*(router.route(start, end) for start, end in trips))
+
+    return asyncio.run(ask_all())
+
+
+def test_road_server_is_asked_once_per_trip_and_not_too_fast(monkeypatch):
+    monkeypatch.setattr("app.places.roads.SECONDS_BETWEEN", 0.1)
+    times, addresses = [], []
+
+    def handler(request):
+        times.append(monotonic())
+        addresses.append(str(request.url))
+        assert "CognioAI" in request.headers["User-Agent"]
+        route = {"distance": 900.4, "duration": 20, "geometry": {"coordinates": [[2, 1], [4, 3]]}}
+        return httpx2.Response(200, json={"code": "Ok", "routes": [route]})
+
+    a = Place(id="a", name="A", category="park", lat=1, lon=2)
+    b = Place(id="b", name="B", category="park", lat=3, lon=4)
+    there, again, _ = roads_with(handler, (a, b), (a, b), (b, a))
+
+    assert (there.distance_m, there.minutes) == (900, 1)
+    assert there == again
+    assert len(times) == 2  # The way back can differ, because of one-way streets.
+    assert times[1] - times[0] >= 0.09
+    assert "/2.0,1.0;4.0,3.0" in addresses[0]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx2.Response(500),
+        httpx2.Response(200, text="not json"),
+        httpx2.Response(200, json={"code": "NoRoute", "routes": []}),
+    ],
+)
+def test_a_failing_road_server_gives_no_road(response):
+    a = Place(id="a", name="A", category="park", lat=1, lon=2)
+    assert roads_with(lambda _: response, (a, a)) == [None]
 
 
 def test_unknown_places_are_explained(client_for):  # noqa: F811

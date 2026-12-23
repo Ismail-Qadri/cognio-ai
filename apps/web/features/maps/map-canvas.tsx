@@ -13,7 +13,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState } from "react";
 
 import type { MapView } from "@/lib/chat-api";
-import { circle, line, type Position } from "./shapes";
+import { circle, line, path, type Position } from "./shapes";
 
 setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
 
@@ -34,11 +34,13 @@ export default function MapCanvas({ map, selected, onSelect }: Props) {
   const [isBroken, setIsBroken] = useState(false);
 
   useEffect(() => {
-    const { origin, places, radius_m } = map;
+    const { origin, places, radius_m, road } = map;
     const start: Position = [origin.lon, origin.lat];
     const shape = radius_m === null ? line(start, places) : circle(start, radius_m);
+    const roadShape = road ? path(road.path) : null;
     const bounds = shape.geometry.coordinates
       .flat(radius_m === null ? 0 : 1)
+      .concat(road?.path ?? [])
       .reduce((all, point) => all.extend(point as Position), new LngLatBounds());
 
     let view: LiveMap;
@@ -85,6 +87,16 @@ export default function MapCanvas({ map, selected, onSelect }: Props) {
         source: "shape",
         paint: { "line-color": color, "line-width": 1.5, "line-dasharray": [3, 2] },
       });
+      if (roadShape) {
+        view.addSource("road", { type: "geojson", data: roadShape });
+        view.addLayer({
+          id: "road",
+          type: "line",
+          source: "road",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": isDark() ? "#8fbcf3" : "#3333cc", "line-width": 4 },
+        });
+      }
     });
     const theme = new MutationObserver(() => view.setStyle(styleUrl(), { diff: false }));
     theme.observe(document.documentElement, { attributeFilter: ["data-theme"] });

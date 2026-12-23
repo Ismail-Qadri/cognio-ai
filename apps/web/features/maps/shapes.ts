@@ -19,11 +19,14 @@ export function circle([lon, lat]: Position, radius: number) {
   };
 }
 
-export function line(start: Position, places: { lon: number; lat: number }[]) {
-  const ends = places.map(({ lon, lat }): Position => [lon, lat]);
+export function path(points: Position[]) {
   return {
     type: "Feature" as const,
     properties: {},
-    geometry: { type: "LineString" as const, coordinates: [start, ...ends] },
+    geometry: { type: "LineString" as const, coordinates: points },
   };
+}
+
+export function line(start: Position, places: { lon: number; lat: number }[]) {
+  return path([start, ...places.map(({ lon, lat }): Position => [lon, lat])]);
 }

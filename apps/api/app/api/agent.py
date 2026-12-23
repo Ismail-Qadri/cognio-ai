@@ -30,6 +30,7 @@ from app.auth.dependencies import CurrentUser
 from app.documents.dependencies import CurrentEmbedder, Store
 from app.documents.store import Document, FoundChunk
 from app.places.models import MapView
+from app.places.roads import RoadRouter
 from app.places.store import PlaceStore
 from app.usage.dependencies import Limiter, use_message
 
@@ -75,6 +76,7 @@ class AgentServices:
         self._embedder = embedder
         self._http_client = request.app.state.http_client
         self.places: PlaceStore = request.app.state.place_store
+        self.roads: RoadRouter = request.app.state.road_router
 
     def context(
         self,
@@ -87,7 +89,7 @@ class AgentServices:
             calculator,
             weather_tool(self._http_client),
             find_places(self.places, maps),
-            measure_distance(self.places, maps),
+            measure_distance(self.places, self.roads, maps),
             read_notes(self.email, self._notes),
             save_note(self.email, self._notes, run_id),
         ]
@@ -119,7 +121,9 @@ async def start_run(body: Conversation, services: Services) -> StreamingResponse
     instructions = f"{INSTRUCTIONS}\nToday is {datetime.now(UTC):%A, %d %B %Y} (UTC)."
     cities = ", ".join(await services.places.cities())
     instructions += f"\nThe map tools only cover: {cities}. A map is shown with your answer, so "
-    instructions += "summarise the results and don't list more than five places."
+    instructions += (
+        "summarise the results and don't list more than five places. Copy distances exactly."
+    )
     if available:
         names = "\n".join(f"- {json.dumps(one.name, ensure_ascii=False)}" for one in available)
         instructions += f"\n{DOCUMENT_INSTRUCTIONS} Their names are:\n{names}"

@@ -15,6 +15,14 @@ class NearbyPlace(Place):
     distance_m: int
 
 
+class Road(BaseModel):
+    """The way by car. The minutes don't include traffic."""
+
+    distance_m: int
+    minutes: int
+    path: list[tuple[float, float]]  # Longitude first, as in GeoJSON.
+
+
 class MapView(BaseModel):
     """What the website needs to draw one map."""
 
@@ -23,3 +31,4 @@ class MapView(BaseModel):
     radius_m: int | None
     places: list[NearbyPlace]
     total: int
+    road: Road | None = None

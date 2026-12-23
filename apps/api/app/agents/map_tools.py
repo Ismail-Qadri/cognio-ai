@@ -6,6 +6,7 @@ from app.agents.tools import Tool, ToolError
 from app.places.geometry import distance_m
 from app.places.models import MapView, NearbyPlace, Place
 from app.places.names import best_match
+from app.places.roads import RoadRouter
 from app.places.store import PlaceStore
 
 MAX_SHOWN = 20
@@ -66,7 +67,8 @@ def _plural(category: str) -> str:
 
 
 def _length(metres: int) -> str:
-    return f"{metres} m" if metres < 1000 else f"{metres / 1000:.1f} km"
+    """Map data isn't exact to the metre, so don't pretend that it is."""
+    return f"{round(metres, -1)} m" if metres < 995 else f"{metres / 1000:.1f} km"
 
 
 async def _locate(store: PlaceStore, text: str) -> Place:
@@ -118,10 +120,13 @@ def find_places(store: PlaceStore, maps: list[MapView]) -> Tool[FindPlacesInput]
     )
 
 
-def measure_distance(store: PlaceStore, maps: list[MapView]) -> Tool[DistanceInput]:
+def measure_distance(
+    store: PlaceStore, roads: RoadRouter, maps: list[MapView]
+) -> Tool[DistanceInput]:
     async def run(request: DistanceInput) -> str:
         start, end = await _locate(store, request.start), await _locate(store, request.end)
         metres = round(distance_m(start.model_dump(), end.model_dump()))
+        road = await roads.route(start, end)
         maps.append(
             MapView(
                 title=f"{start.name} to {end.name}",
@@ -129,16 +134,26 @@ def measure_distance(store: PlaceStore, maps: list[MapView]) -> Tool[DistanceInp
                 radius_m=None,
                 places=[NearbyPlace(**end.model_dump(), distance_m=metres)],
                 total=1,
+                road=road,
             )
         )
+        by_road = (
+            f"By car: {_length(road.distance_m)}, about {road.minutes} minutes without traffic. "
+            "Real trips usually take longer. The map card links to Google Maps for live traffic."
+            if road
+            else "The road distance isn't available right now. The road is longer than this."
+        )
         return (
-            f"{start.name} ({_name(start.category)}) to {end.name} ({_name(end.category)}): "
-            f"{_length(metres)} in a straight line. The road will be longer. {CREDIT}"
+            f"{start.name} ({_name(start.category)}) to {end.name} ({_name(end.category)})\n"
+            f"Straight line: {_length(metres)}\n{by_road}\n{CREDIT}"
         )
 
     return Tool(
         name="measure_distance",
-        description="Measure the straight-line distance between two places, and show both on a map.",
+        description=(
+            "Measure the distance between two places, by car and in a straight line, "
+            "and show the route on a map."
+        ),
         input=DistanceInput,
         run=run,
         label=lambda r: f"Measure from {r.start} to {r.end}",

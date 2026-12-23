@@ -25,6 +25,8 @@
 - **Haversine:** the formula for distance over a round Earth.
 - **Geometry and geography (PostGIS):** flat maths in the units of the data, and real metres on the Earth.
 - **GiST:** the index type PostGIS uses. It groups nearby shapes into boxes.
+- **Routing:** finding the best way along roads. The map becomes a graph: junctions are nodes, roads are edges, and time is the cost.
+- **OSRM:** a free routing engine that prepares the road graph in advance, so answers are fast.
 - **`ST_DWithin`:** "is it within this distance?" It can use the index.
 
 ## 5. Workflow
@@ -54,7 +56,9 @@ Delivery, taxis, emergency services, city planning, property search and choosing
 5. **What is a common GeoJSON mistake?** Swapping the order. It is longitude, then latitude.
 6. **Why are vector tiles useful?** They are small, stay sharp when zoomed and can change theme in the browser.
 7. **How would you handle 100,000 points on a map?** Group them into clusters or serve them as tiles.
-8. **How do you test a location feature?** Known distances, points just inside and outside the circle, and comparison with a second method.
+8. **Why is the road distance longer than the straight line?** Roads bend, and rivers, railways and one-way streets force detours. The way back can also differ.
+9. **What if an outside service fails?** Set a timeout, keep the part that still works, and say what is missing.
+10. **How do you test a location feature?** Known distances, points just inside and outside the circle, and comparison with a second method.
 
 ## 10. Key takeaways
 The model understands the question, the database measures, and the map shows. Never let the model guess a number that a tool can calculate.

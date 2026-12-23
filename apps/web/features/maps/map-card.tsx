@@ -9,12 +9,14 @@ import type { MapView } from "@/lib/chat-api";
 const MapCanvas = dynamic(() => import("./map-canvas"), { ssr: false });
 
 function lengthText(metres: number): string {
-  return metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1)} km`;
+  return metres < 995 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`;
 }
+
+const LINK = "underline hover:text-ink";
 
 /** Shows a map with a numbered list. The list says everything the map does, for people who can't see it. */
 export function MapCard({ map }: { map: MapView }) {
-  const { title, places, total, radius_m } = map;
+  const { title, places, total, radius_m, road } = map;
   const [selected, setSelected] = useState<string | null>(null);
   const [frame, isNear] = useIsNearScreen();
 
@@ -51,6 +53,27 @@ export function MapCard({ map }: { map: MapView }) {
         </ol>
       )}
 
+      {radius_m === null && (
+        <p className="flex flex-wrap gap-x-5 gap-y-1 border-t border-line px-4 py-2.5 text-soft">
+          <a href={googleMapsUrl(map)} target="_blank" rel="noreferrer" className={LINK}>
+            Check live traffic in Google Maps
+          </a>
+          {road && (
+            <span>
+              Route by FOSSGIS.{" "}
+              <a
+                href="https://www.openstreetmap.org/fixthemap"
+                target="_blank"
+                rel="noreferrer"
+                className={LINK}
+              >
+                Fix the map
+              </a>
+            </span>
+          )}
+        </p>
+      )}
+
       {total > places.length && (
         <p className="border-t border-line px-4 py-2.5 text-soft">
           Showing the {places.length} closest of {total}.
@@ -60,8 +83,23 @@ export function MapCard({ map }: { map: MapView }) {
   );
 }
 
-function summary({ origin, places, total, radius_m }: MapView): string {
-  if (radius_m === null) return `${lengthText(places[0].distance_m)} in a straight line`;
+/** Opens the same trip in Google Maps, which knows the traffic. This needs no key. */
+function googleMapsUrl({ origin, places: [end] }: MapView): string {
+  const trip = new URLSearchParams({
+    api: "1",
+    origin: `${origin.lat},${origin.lon}`,
+    destination: `${end.lat},${end.lon}`,
+    travelmode: "driving",
+  });
+  return `https://www.google.com/maps/dir/?${trip}`;
+}
+
+function summary({ origin, places, total, radius_m, road }: MapView): string {
+  if (radius_m === null) {
+    const straight = `${lengthText(places[0].distance_m)} in a straight line`;
+    if (!road) return `${straight}. The road distance isn't available right now.`;
+    return `${lengthText(road.distance_m)} by car, about ${road.minutes} min without traffic (${straight})`;
+  }
   if (total === 0) return `Nothing found near ${origin.name}`;
   return `${total} found, measured in a straight line from ${origin.name}`;
 }

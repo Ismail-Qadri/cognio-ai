@@ -29,6 +29,8 @@ export type MapView = {
   radius_m: number | null;
   places: (Place & { distance_m: number })[]; // Closest first.
   total: number;
+  // The way by car, without traffic. Missing if there is none, or on maps saved before it existed.
+  road?: { distance_m: number; minutes: number; path: [lon: number, lat: number][] } | null;
 };
 
 /** "chat" answers directly, "documents" searches them first, and "agent" chooses its own tools. */

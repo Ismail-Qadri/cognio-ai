@@ -28,12 +28,17 @@ def settings(tmp_path) -> Settings:
     )
 
 
+async def no_road(*_) -> None:
+    return None
+
+
 @pytest.fixture
 def make_client(settings, monkeypatch, tmp_path) -> Iterator[Callable[..., TestClient]]:
     monkeypatch.setattr("app.main.get_settings", lambda: settings)
     (tmp_path / "places").mkdir()
     (tmp_path / "places" / "testville.json").write_text(json.dumps(TESTVILLE))
     monkeypatch.setattr("app.places.store.DATA", tmp_path / "places")
+    monkeypatch.setattr("app.places.roads.RoadRouter._ask", no_road)  # Tests stay offline.
     clients = []
 
     def make(signed_in_as: str | None = "zed@example.com", overrides: dict | None = None):

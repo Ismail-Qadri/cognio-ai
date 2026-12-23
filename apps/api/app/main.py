@@ -18,6 +18,7 @@ from app.core.config import get_settings
 from app.core.database import create_tables, open_database
 from app.documents.store import DocumentStore
 from app.notes.store import NoteStore
+from app.places.roads import RoadRouter
 from app.places.store import PlaceStore
 from app.usage.limiter import UsageLimiter
 
@@ -40,6 +41,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             open_checkpointer(settings.database_url) as checkpointer,
         ):
             app.state.http_client = client
+            app.state.road_router = RoadRouter(client)
             app.state.agent = build_agent(checkpointer)
             yield
     finally:
